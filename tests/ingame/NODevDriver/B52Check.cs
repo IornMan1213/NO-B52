@@ -32,8 +32,50 @@ namespace NODevDriverB52
             var cfgTail = Chainloader.PluginInfos.TryGetValue("com.ironman1213.b52systems", out var pi2) && pi2.Instance.Config.TryGetEntry<bool>("Weapons", "AiTailGun", out var tail) && !(bool)tail.DefaultValue;
             test(cfgTail, "AI B-52Js fly without the tail gun by default (Weapons.AiTailGun off)");
             test(keys.Contains("B52_AGM86C_hsabx4") && !keys.Contains("B52_AGM86C_hsabx6"), "CALCM pylon rack is x4 (payload limit)");
+            Munitions(log, test);
             var heavy = Chainloader.PluginInfos.ContainsKey("com.ironman1213.heavyhangar");
             log.LogInfo($"  Heavy Hangar installed: {heavy}");
+        }
+
+        /// <summary>Every B-52 rack, as the game sees it after WeaponMount.Initialize: it fires its own B-52 munition
+        /// (not the donor's), keeps its name, and weighs the real weight; decoys and the practice bomb carry no warhead.</summary>
+        static void Munitions(ManualLogSource log, Action<bool, string> test)
+        {
+            var racks = Encyclopedia.WeaponLookup.Values.Where(m => m && m.jsonKey != null && m.jsonKey.StartsWith("B52_") &&
+                                                                    (m.jsonKey.Contains("_bayx") || m.jsonKey.Contains("_hsabx"))).ToList();
+            var yieldField = typeof(Missile).GetField("blastYield", Any);
+            var notOwn = new System.Collections.Generic.List<string>();
+            var renamed = new System.Collections.Generic.List<string>();
+            foreach (var m in racks.OrderBy(m => m.jsonKey))
+            {
+                var missile = m.info && m.info.weaponPrefab ? m.info.weaponPrefab.GetComponent<Missile>() : null;
+                var def = missile ? missile.definition : null;
+                string code = m.jsonKey.Substring(4, m.jsonKey.LastIndexOf('_') - 4);
+                if (def == null || def.jsonKey != "B52_" + code) notOwn.Add($"{m.jsonKey} ({(def ? def.jsonKey : "none")})");
+                if (m.jsonKey.Contains("_hsabx") ? !m.mountName.EndsWith("(HSAB)") : !m.mountName.StartsWith(m.info ? m.info.weaponName : "?")) renamed.Add($"{m.jsonKey} '{m.mountName}'");
+                float yield = missile && yieldField != null ? (float)yieldField.GetValue(missile) : -1f;
+                log.LogInfo($"  rack {m.jsonKey}: '{m.mountName}', {m.ammo} x {(m.info ? m.info.weaponName : "?")} ({(def ? def.mass : 0):F1} kg), " +
+                            $"mount {m.mass:F0} kg, yield {yield}");
+            }
+            test(racks.Count > 0 && notOwn.Count == 0, notOwn.Count == 0 ? $"all {racks.Count} B-52 racks fire their own munition"
+                                                                         : $"racks firing another munition: {string.Join(", ", notOwn)}");
+            test(renamed.Count == 0, renamed.Count == 0 ? "B-52 rack names kept" : $"racks renamed by the game: {string.Join(", ", renamed)}");
+            WeaponMount R(string k) => Encyclopedia.WeaponLookup.TryGetValue(k, out var x) ? x : null;
+            var mk82 = R("B52_MK82_bayx27");
+            test(mk82 && Mathf.Abs(mk82.mass - 27 * 227f) < 1f, $"Mk 82 x27 weighs 27 x 227 kg ({(mk82 ? mk82.mass : 0):F0} kg)");
+            var sram = R("B52_AGM69_bayx8");
+            test(sram && Mathf.Abs(sram.mass - 8 * 1010f) < 1f, $"SRAM x8 weighs 8 x 1,010 kg, not the 2.5 t ballistic missile ({(sram ? sram.mass : 0):F0} kg)");
+            foreach (var k in new[] { "B52_ADM160B_hsabx8", "B52_ADM160C_hsabx8", "B52_BDU48_bayx17" })
+            {
+                var m = R(k);
+                var missile = m && m.info && m.info.weaponPrefab ? m.info.weaponPrefab.GetComponent<Missile>() : null;
+                float y = missile && yieldField != null ? (float)yieldField.GetValue(missile) : -1f;
+                test(missile && y >= 0f && y <= 1f && m.info.blastDamage == 0f, $"{k}: no warhead (yield {y}, info blast {(m && m.info ? m.info.blastDamage : -1)})");
+            }
+            var calcm = R("B52_AGM86C_bayx8");
+            var cm = calcm && calcm.info && calcm.info.weaponPrefab ? calcm.info.weaponPrefab.GetComponent<Missile>() : null;
+            float cy = cm && yieldField != null ? (float)yieldField.GetValue(cm) : -1f;
+            test(cm && !calcm.info.nuclear && cy > 0f && cy < 10000f, $"CALCM is conventional (yield {cy}, nuclear {(calcm && calcm.info ? calcm.info.nuclear : true)})");
         }
 
         const BindingFlags Any = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;

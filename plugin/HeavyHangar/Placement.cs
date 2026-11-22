@@ -80,7 +80,7 @@ namespace HeavyHangar
         {
             if (!Encyclopedia.i.TryGetPrefab(Plugin.JsonKey, out var prefab))
             {
-                Plugin.Log.LogWarning("Heavy Hangar: building '" + Plugin.JsonKey + "' is not loaded (is Heavy Hangar_x.y.z.nobp installed?)");
+                Plugin.Log.LogWarning("Heavy Hangar: building '" + Plugin.JsonKey + "' is not loaded (is Heavy Hangar_x.y.z.nobp installed, and only once? With two copies in BepInEx/plugins, Blueprinter skips the duplicate and loads neither)");
                 return true;   // nothing to retry
             }
             if (TryPlaceByTaxiway(airbase, runway, prefab)) return true;

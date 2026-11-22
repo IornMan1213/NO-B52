@@ -68,7 +68,13 @@ bash tests/ingame/run.sh tests/ingame/b52_flight.txt
   then the "Tail Turret" station loaded and emptied again (`loadout tail <mount|none>`), with shots of the tail both
   ways (`BepInEx/b52_tg_*.png`). Held in the air, a hostile fighter is spawned 1.4 km astern (`spawnhostile`) and
   `turretwatch` passes if the turret takes it as a target and fires.
-- `spawn.txt`: the menu clicks from the main menu to sitting in the aircraft (`include spawn.txt <aircraft>`).
+- `b52_munitions.txt`: the B-52's own munitions. `b52check` checks every rack fires its own munition (not the game
+  weapon it is made from), keeps its name, weighs the real weight, and that the MALDs and BDU-48 carry no warhead and
+  the CALCM is conventional. In the air it releases a JASSM-ER, a MALD, three Mk 82s and two GBU-31s; `mwatch
+  <seconds>` follows each released weapon (munition, mass, speed, height) and `mass` shows the aircraft getting lighter.
+- `b52_munition_fit.txt`: `bayfit` for every bay rack, then the resized JSOW and AGM-142 and the MALD-J on the wing
+  pylons, with ground clearance and shots (`BepInEx/b52_fit_*.png`), and the GBU-54 x15 in the open bay.
+- `spawn.txt`: the menu clicks from the main menu to sitting in the aircraft (`include spawn.txt <aircraft>`). Boscali is the left-hand side on the join screen (`joinside left`): DarkSkies FactionGate can rename it.
 
 Driver commands are listed at the top of each `case` in `NODevDriver/Driver.cs`; `b52check` is in `B52Check.cs`.
 - `cockpit_compare.txt <aircraft>`: the same six head directions in any aircraft's cockpit (`cmp_<aircraft>_*.png`),

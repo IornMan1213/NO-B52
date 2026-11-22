@@ -29,20 +29,40 @@ namespace B52Tools
             { "ashm1", "AShM1_internalx6" },                  { "ashm2", "AShM2_internalx4" },
             { "agm_heavy", "AGM_heavy_internalx8" },          { "tbm_nuke", "BallisticMissile1_tacNuke_internalx2" },
             { "mald", "CruiseMissile1_internalx6" },          { "mald_j", "CruiseMissile1_internalx6" },
+            { "calcm", "CruiseMissile20kt_internalx2" },      // the ALCM's airframe; warhead from the ALM-C450 (see Conventional)
         };
 
-        // ADM-160 MALD / MALD-J: custom missiles made from the game's ALM-C450 cruise missile (B52Systems.Decoys adds
-        // the jamming). Scaled 0.45 (6.3 m -> 2.85 m); 115 kg; thrust/finArea kept at the donor's ratio, so the same
-        // subsonic top speed (top speed = sqrt(thrust / (0.5 Cd rho finArea))); 2,400 s burn for ~600+ km.
-        // radarSize 0.1 = the B-52J's: enemy radar sees a bomber (signal ~ RCS^0.25).
-        const float DecoyScale = 0.45f;
-        static readonly Dictionary<string, Object> DecoyInfo = new Dictionary<string, Object>();
+        // Every weapon in the table is its own munition (MakeMunition): a MissileDefinition, WeaponInfo and missile
+        // prefab cloned from the game's closest one, with the real name, description and weight. Without that the game
+        // names every rack after the donor ("PAB-250 x51" for Mk 82s: WeaponMount.Initialize rebuilds mountName from
+        // the info) and weighs it with the donor's mass (Initialize again, and each MountedMissile adds
+        // info.massPerRound = definition.mass), so the real weights in this table never reached the aircraft.
+        // Thrust, fuel and fin area are scaled with the mass, so each one flies exactly like its donor.
+        //
+        // ADM-160 MALD / MALD-J (decoy: true): from the game's ALM-C450 cruise missile (B52Systems.Decoys adds the
+        // jamming). Scaled to 2.85 m; 115 kg; no warhead; thrust/finArea kept at the donor's ratio, so the same subsonic
+        // top speed (top speed = sqrt(thrust / (0.5 Cd rho finArea))); 2,400 s burn for ~600+ km. radarSize 0.1 = the
+        // B-52J's: enemy radar sees a bomber (signal ~ RCS^0.25).
+        static readonly Dictionary<string, Object> MunitionInfo = new Dictionary<string, Object>();
+        static readonly Dictionary<string, float> MunitionScale = new Dictionary<string, float>();
 
         public class W
         {
-            public string code, name, family; public int internalCount, perPylon; public float unitKg;
-            public W(string code, string name, string family, int internalCount, int perPylon, float unitKg)
-            { this.code = code; this.name = name; this.family = family; this.internalCount = internalCount; this.perPylon = perPylon; this.unitKg = unitKg; }
+            public string code, name, family, shortName, desc; public int internalCount, perPylon; public float unitKg;
+            /// <summary>Real length, m: the model is scaled to it (0: the donor's size).</summary>
+            public float length;
+            /// <summary>decoy: no warhead, a B-52's radar size, MALD flight (see above). inert: no warhead (practice).</summary>
+            public bool decoy, inert;
+            /// <summary>Family whose warhead replaces the airframe's own (and whose submunition dispenser, if the
+            /// airframe has one, is removed): a unitary bomb on a glide body, a conventional warhead on a nuclear missile.</summary>
+            public string warhead;
+            public W(string code, string name, string family, int internalCount, int perPylon, float unitKg,
+                     string sn, string desc, float len = 0f, bool decoy = false, bool inert = false, string warhead = null)
+            {
+                this.code = code; this.name = name; this.family = family; this.internalCount = internalCount; this.perPylon = perPylon;
+                this.unitKg = unitKg; shortName = sn; this.desc = desc; length = len; this.decoy = decoy; this.inert = inert;
+                this.warhead = warhead;
+            }
         }
 
         // The user's B-52H ordnance envelope. internal = bay (clip-in racks or rotary launcher), perPylon = each of
@@ -50,52 +70,74 @@ namespace B52Tools
         public static readonly W[] Table =
         {
             // Nuclear
-            new W("AGM86B",  "AGM-86B ALCM",       "cruise_nuke", 8, 6, 1458),
-            new W("AGM69",   "AGM-69 SRAM",        "tbm_nuke",    8, 6, 1010),
-            new W("B61",     "B61",                "nuke_tac",    8, 0, 320),
-            new W("B83",     "B83",                "nuke_strat",  8, 0, 1100),
-            new W("B53",     "B53",                "nuke_strat",  2, 0, 4010),
-            new W("AGM181",  "AGM-181 LRSO",       "cruise_nuke", 8, 6, 1500),
+            new W("AGM86B",  "AGM-86B ALCM",       "cruise_nuke", 8, 6, 1458, "ALCM",
+                  "Air-Launched Cruise Missile: a subsonic, terrain-hugging nuclear cruise missile (W80 warhead), the B-52's standoff nuclear weapon since 1982."),
+            new W("AGM69",   "AGM-69 SRAM",        "tbm_nuke",    8, 6, 1010, "SRAM",
+                  "Short-Range Attack Missile (retired 1990): a fast nuclear rocket fired at air defences and targets on the way in.", len: 4.83f),
+            new W("B61",     "B61",                "nuke_tac",    8, 0, 320, "B61",
+                  "Variable-yield nuclear gravity bomb, released from the bomb bay."),
+            new W("B83",     "B83",                "nuke_strat",  8, 0, 1100, "B83",
+                  "Strategic nuclear gravity bomb: the most powerful weapon in the US stockpile."),
+            new W("B53",     "B53",                "nuke_strat",  2, 0, 4010, "B53",
+                  "9-megaton strategic nuclear bomb carried by B-52s in the Cold War (retired 1997)."),
+            new W("AGM181",  "AGM-181 LRSO",       "cruise_nuke", 8, 6, 1500, "LRSO",
+                  "Long Range Standoff weapon: the stealthy nuclear cruise missile replacing the ALCM on the B-52J."),
             // Conventional standoff & strike
-            new W("AGM158A", "AGM-158A JASSM",     "cruise",      8, 6, 1020),
-            new W("AGM158B", "AGM-158B JASSM-ER",  "cruise",      8, 6, 1021),
-            new W("AGM158C", "AGM-158C LRASM",     "ashm1",       8, 6, 1100),
-            new W("AGM86C",  "AGM-86C/D CALCM",    "cruise",      8, 4, 1950),   // 16 x 1,950 kg = 31.2 t: 20 would exceed the payload limit
-            new W("AGM84",   "AGM-84 Harpoon",     "ashm2",       0, 4, 691),
-            new W("AGM142",  "AGM-142 Have Nap",   "agm_heavy",   0, 2, 1360),
-            new W("AGM154",  "AGM-154 JSOW",       "bomb_glide1", 0, 6, 483),
-            new W("AGM129",  "AGM-129 ACM",        "cruise_nuke", 8, 0, 1250),    // one rotary ring: two rings of 6.3 m missiles are longer than the bay
+            new W("AGM158A", "AGM-158A JASSM",     "cruise",      8, 6, 1020, "JASSM",
+                  "Joint Air-to-Surface Standoff Missile: a stealthy subsonic cruise missile with a 450 kg penetrating warhead and an infrared seeker."),
+            new W("AGM158B", "AGM-158B JASSM-ER",  "cruise",      8, 6, 1021, "JASSM-ER",
+                  "Extended-range JASSM: a turbofan engine and more fuel for over 900 km of reach."),
+            new W("AGM158C", "AGM-158C LRASM",     "ashm1",       8, 6, 1100, "LRASM",
+                  "Long Range Anti-Ship Missile: a JASSM-ER airframe with its own sensors to find and pick out ships on its own."),
+            new W("AGM86C",  "AGM-86C/D CALCM",    "calcm",       8, 4, 1950, "CALCM",   // 16 x 1,950 kg = 31.2 t: 20 would exceed the payload limit
+                  "Conventional ALCM (retired 2019): the ALCM airframe with a 1,360 kg blast warhead, first used in the 1991 Gulf War.", warhead: "cruise"),
+            new W("AGM84",   "AGM-84 Harpoon",     "ashm2",       0, 4, 519, "HARPOON",  // 519 kg: the air-launched AGM-84D (no booster)
+                  "All-weather sea-skimming anti-ship missile with active radar homing."),
+            new W("AGM142",  "AGM-142 Have Nap",   "agm_heavy",   0, 2, 1360, "HAVE NAP",
+                  "Heavy rocket-powered missile with a TV or infrared seeker, flown into the target from the cockpit.", len: 4.82f),
+            new W("AGM154",  "AGM-154 JSOW",       "bomb_glide1", 0, 6, 483, "JSOW",
+                  "Joint Standoff Weapon: an unpowered GPS-guided glide bomb that flies out of reach of point defences.", len: 4.06f),
+            new W("AGM129",  "AGM-129 ACM",        "cruise_nuke", 8, 0, 1250, "ACM",    // one rotary ring: two rings of 6.3 m missiles are longer than the bay
+                  "Advanced Cruise Missile (retired 2012): the stealthy successor to the ALCM."),
             // Conventional gravity
-            new W("MK82",    "Mk 82",              "bomb_250",    27, 12, 227),
-            new W("M117",    "M117",               "bomb_250",    27, 12, 340),
-            new W("MK84",    "Mk 84",              "bomb_500",    12, 9, 907),
-            new W("BDU48",   "BDU-48",             "bomb_125",    17, 0, 4.5f),  // 10 lb practice bomb
+            new W("MK82",    "Mk 82",              "bomb_250",    27, 12, 227, "MK-82", "500 lb general-purpose bomb."),
+            new W("M117",    "M117",               "bomb_250",    27, 12, 340, "M117", "750 lb general-purpose bomb, the B-52's main bomb over Vietnam."),
+            new W("MK84",    "Mk 84",              "bomb_500",    12, 9, 907, "MK-84", "2,000 lb general-purpose bomb."),
+            new W("BDU48",   "BDU-48",             "bomb_125",    17, 0, 4.5f, "BDU-48",   // 10 lb practice bomb
+                  "10 lb practice bomb: a spotting charge, no warhead.", inert: true),
             // Cluster
-            new W("CBU52",   "CBU-52",             "bomb_cluster1", 27, 12, 356),
-            new W("CBU58",   "CBU-58",             "bomb_cluster1", 27, 12, 372),
-            new W("CBU71",   "CBU-71",             "bomb_cluster1", 27, 12, 372),
-            new W("CBU87",   "CBU-87 CEM",         "bomb_cluster1", 24, 8, 430),
-            new W("CBU89",   "CBU-89 Gator",       "bomb_cluster1", 24, 9, 322),
+            new W("CBU52",   "CBU-52",             "bomb_cluster1", 27, 12, 356, "CBU-52", "Cluster bomb of 220 fragmentation bomblets."),
+            new W("CBU58",   "CBU-58",             "bomb_cluster1", 27, 12, 372, "CBU-58", "Cluster bomb of 650 bomblets with incendiary pellets."),
+            new W("CBU71",   "CBU-71",             "bomb_cluster1", 27, 12, 372, "CBU-71", "Cluster bomb of 650 time-delayed bomblets."),
+            new W("CBU87",   "CBU-87 CEM",         "bomb_cluster1", 24, 8, 430, "CBU-87", "Combined Effects Munition: 202 anti-armour, fragmentation and incendiary bomblets."),
+            new W("CBU89",   "CBU-89 Gator",       "bomb_cluster1", 24, 9, 322, "CBU-89", "Gator scatterable mines: anti-tank and anti-personnel."),
             // Laser-guided
-            new W("GBU10",   "GBU-10 Paveway II",  "bomb_500_glide", 4, 3, 934),
-            new W("GBU12",   "GBU-12 Paveway II",  "bomb_250_glide", 4, 3, 227),
-            new W("GBU28",   "GBU-28",             "bomb_penetrator1", 0, 2, 2130),
+            // GBU-10 / GBU-31: the game's 500 kg glide body (GBM-500LR) is a dispenser of 12 smart submunitions, so they
+            // were cluster weapons; its dispenser comes off and the GPO-500's unitary warhead goes in.
+            new W("GBU10",   "GBU-10 Paveway II",  "bomb_500_glide", 4, 3, 934, "GBU-10", "2,000 lb laser-guided bomb.", warhead: "bomb_500"),
+            new W("GBU12",   "GBU-12 Paveway II",  "bomb_250_glide", 4, 3, 227, "GBU-12", "500 lb laser-guided bomb."),
+            new W("GBU28",   "GBU-28",             "bomb_penetrator1", 0, 2, 2130, "GBU-28", "5,000 lb laser-guided bunker buster."),
             // JDAM
-            new W("GBU31",   "GBU-31 JDAM",        "bomb_500_glide", 8, 8, 925),
-            new W("GBU38",   "GBU-38 JDAM",        "bomb_250_glide", 32, 24, 241),
-            new W("GBU54",   "GBU-54 Laser JDAM",  "bomb_500_glide", 8, 0, 907),  // the game's 2,000 lb glide-bomb model, so it fits like GBU-31 (15 hung below the doors)
+            new W("GBU31",   "GBU-31 JDAM",        "bomb_500_glide", 8, 8, 925, "GBU-31", "2,000 lb GPS-guided bomb (JDAM kit on a Mk 84).", warhead: "bomb_500"),
+            new W("GBU38",   "GBU-38 JDAM",        "bomb_250_glide", 32, 24, 241, "GBU-38", "500 lb GPS-guided bomb (JDAM kit on a Mk 82)."),
+            // GBU-54 is a 500 lb bomb (a Mk 82 with a laser JDAM kit): the game's 250 kg glide bomb, 15 in the bay as the
+            // envelope lists (the 2,000 lb model it used before hung 15 below the doors, so it had been cut to 8).
+            new W("GBU54",   "GBU-54 Laser JDAM",  "bomb_250_glide", 15, 0, 253, "GBU-54", "500 lb Laser JDAM: GPS guidance with a laser seeker for moving targets."),
             // WCMD
-            new W("CBU103",  "CBU-103 WCMD",       "bomb_cluster1", 16, 7, 430),
-            new W("CBU104",  "CBU-104 WCMD",       "bomb_cluster1", 16, 7, 322),
-            new W("CBU105",  "CBU-105 WCMD",       "bomb_cluster1", 16, 7, 417),
-            // Decoys (custom missiles, see MakeDecoy)
-            new W("ADM160B", "ADM-160B MALD",      "mald",   0, 8, 115),
-            new W("ADM160C", "ADM-160C MALD-J",    "mald_j", 0, 8, 115),
+            new W("CBU103",  "CBU-103 WCMD",       "bomb_cluster1", 16, 7, 430, "CBU-103", "CBU-87 with a Wind Corrected Munitions Dispenser tail kit."),
+            new W("CBU104",  "CBU-104 WCMD",       "bomb_cluster1", 16, 7, 322, "CBU-104", "CBU-89 Gator with a Wind Corrected Munitions Dispenser tail kit."),
+            new W("CBU105",  "CBU-105 WCMD",       "bomb_cluster1", 16, 7, 417, "CBU-105", "Sensor-fuzed anti-armour weapon on a WCMD tail kit."),
+            // Decoys
+            new W("ADM160B", "ADM-160B MALD",      "mald",   0, 8, 115, "MALD",
+                  "Miniature Air-Launched Decoy. No warhead: flies the route to its aimpoint with the radar signature of a B-52, " +
+                  "drawing radars and SAMs away from the bombers.", len: 2.85f, decoy: true),
+            new W("ADM160C", "ADM-160C MALD-J",    "mald_j", 0, 8, 115, "MALD-J",
+                  "MALD with a jammer: looks like a B-52 on radar and jams enemy radars within ~30 km of its path.", len: 2.85f, decoy: true),
             // Naval mines
-            new W("MK56",    "Mk 56 Quickstrike",  "bomb_500",    8, 6, 909),
-            new W("MK62",    "Mk 62 Quickstrike",  "bomb_250",    32, 24, 227),
-            new W("MK63",    "Mk 63 Quickstrike",  "bomb_500",    8, 5, 447),
-            new W("MK65",    "Mk 65 Quickstrike",  "bomb_500",    8, 5, 1086),
+            new W("MK56",    "Mk 56 Quickstrike",  "bomb_500",    8, 6, 909, "MK-56", "2,000 lb air-dropped naval mine."),
+            new W("MK62",    "Mk 62 Quickstrike",  "bomb_250",    32, 24, 227, "MK-62", "500 lb air-dropped naval mine (a Mk 82 with a mine kit)."),
+            new W("MK63",    "Mk 63 Quickstrike",  "bomb_500",    8, 5, 447, "MK-63", "1,000 lb air-dropped naval mine."),
+            new W("MK65",    "Mk 65 Quickstrike",  "bomb_500",    8, 5, 1086, "MK-65", "2,000 lb air-dropped naval mine."),
         };
 
         static Type T(string n) => Type.GetType(n + ", Assembly-CSharp") ?? throw new Exception("type " + n);
@@ -105,19 +147,13 @@ namespace B52Tools
         {
             if (!AssetDatabase.IsValidFolder(Dir)) AssetDatabase.CreateFolder("Assets/Blueprinter/Mods/B52", "Weapons");
             var bay = new List<ScriptableObject>(); var pylon = new List<ScriptableObject>();
-            DecoyInfo.Clear();
-            DecoyInfo["mald"] = MakeDecoy("ADM160B", "ADM-160B MALD", "MALD",
-                "Miniature Air-Launched Decoy. No warhead: flies the route to its aimpoint with the radar signature of a B-52, " +
-                "drawing radars and SAMs away from the bombers.", log);
-            DecoyInfo["mald_j"] = MakeDecoy("ADM160C", "ADM-160C MALD-J", "MALD-J",
-                "MALD with a jammer: looks like a B-52 on radar and jams enemy radars within ~30 km of its path.", log);
-            // Without the decoy, MakeMount would fill the MALD racks with the donor: real, armed cruise missiles.
-            foreach (var kv in DecoyInfo)
-                if (!kv.Value) throw new Exception($"Decoy '{kv.Key}' could not be built (CruiseMissile1 placeholders missing?); stopping so the MALD racks don't ship armed cruise missiles");
+            MunitionInfo.Clear(); MunitionScale.Clear();
             foreach (var w in Table)
             {
                 var donor = AssetDatabase.LoadAssetAtPath<ScriptableObject>(DoNotShip + Donor[w.family] + "_PLACEHOLDER.asset");
                 if (!donor) { log("  ! donor rack missing for " + w.code); continue; }
+                // Without its own munition a rack would carry the donor: for the MALDs, real, armed cruise missiles.
+                if (!MakeMunition(w, donor, log)) throw new Exception($"Munition {w.code} could not be built (donor placeholders missing?); stopping so its racks don't ship the donor weapon");
                 if (w.internalCount > 0) bay.Add(MakeMount(w, donor, true, w.internalCount, log));
                 if (w.perPylon > 0) pylon.Add(MakeMount(w, donor, false, w.perPylon, log));
             }
@@ -139,21 +175,12 @@ namespace B52Tools
         static ScriptableObject MakeMount(W w, ScriptableObject donor, bool internalBay, int count, Action<string> log)
         {
             var key = $"B52_{w.code}_{(internalBay ? "bay" : "hsab")}x{count}";
-            var dso = new SerializedObject(donor);
-            var donorPrefab = (GameObject)dso.FindProperty("prefab").objectReferenceValue;
-            var unit = donorPrefab.GetComponentsInChildren(T("MountedMissile"), true).FirstOrDefault();
+            var unit = DonorUnit(donor);
             if (!unit) { log("  ! no MountedMissile in " + donor.name); return null; }
-
-            // Size of one weapon, from its renderers.
-            var probe = (GameObject)Object.Instantiate(((Component)unit).gameObject);
-            var rs = probe.GetComponentsInChildren<Renderer>();
-            var b = rs.Length > 0 ? rs[0].bounds : new Bounds(Vector3.zero, new Vector3(0.4f, 0.4f, 3f));
-            foreach (var r in rs) b.Encapsulate(r.bounds);
-            Object.DestroyImmediate(probe);
-            float len = Mathf.Max(1f, b.size.z), dia = Mathf.Max(0.25f, Mathf.Max(b.size.x, b.size.y));
-
-            DecoyInfo.TryGetValue(w.family, out var decoyInfo);
-            if (decoyInfo) { len *= DecoyScale; dia *= DecoyScale; }
+            var (len, dia) = UnitSize(unit);
+            var munition = MunitionInfo[w.code];
+            float scale = MunitionScale[w.code];
+            len *= scale; dia *= scale;
             var root = new GameObject(key);
             var positions = internalBay ? BayLayout(count, len, dia, w.family) : PylonLayout(count, len, dia);
             for (int i = 0; i < count; i++)
@@ -162,12 +189,9 @@ namespace B52Tools
                 m.name = $"{w.code}_{i + 1}";
                 m.transform.localPosition = positions[i];
                 m.transform.localRotation = Quaternion.identity;
-                if (decoyInfo)
-                {
-                    m.transform.localScale = Vector3.one * DecoyScale;
-                    var mm = new SerializedObject(m.GetComponent(T("MountedMissile")));
-                    mm.FindProperty("info").objectReferenceValue = decoyInfo; mm.ApplyModifiedPropertiesWithoutUndo();
-                }
+                if (scale != 1f) m.transform.localScale = Vector3.one * scale;
+                var mm = new SerializedObject(m.GetComponent(T("MountedMissile")));
+                mm.FindProperty("info").objectReferenceValue = munition; mm.ApplyModifiedPropertiesWithoutUndo();
             }
             if (!internalBay)
             {
@@ -199,7 +223,7 @@ namespace B52Tools
             so.FindProperty("emptyDrag").floatValue = internalBay ? 0f : 0.1f;
             so.FindProperty("RCS").floatValue = internalBay ? 0f : 0.05f * count;
             so.FindProperty("disabled").boolValue = false;
-            if (decoyInfo) so.FindProperty("info").objectReferenceValue = decoyInfo;
+            so.FindProperty("info").objectReferenceValue = munition;
             so.ApplyModifiedPropertiesWithoutUndo();
             var path = $"{Dir}/{key}.asset";
             AssetDatabase.DeleteAsset(path);
@@ -207,15 +231,62 @@ namespace B52Tools
             return mount;
         }
 
-        /// <summary>A decoy missile: MissileDefinition + WeaponInfo + missile prefab, cloned from the ALM-C450.</summary>
-        static Object MakeDecoy(string code, string name, string shortName, string description, Action<string> log)
+        /// <summary>The donor rack's first MountedMissile: the model every weapon of a rack is cloned from.</summary>
+        static Component DonorUnit(ScriptableObject rack)
         {
-            const string Src = "Assets/Blueprinter/_donotship/";
-            var srcDef = AssetDatabase.LoadAssetAtPath<ScriptableObject>(Src + "MonoBehaviour/CruiseMissile1_PLACEHOLDER.asset");
-            var srcInfo = AssetDatabase.LoadAssetAtPath<ScriptableObject>(Src + "MonoBehaviour/info_CruiseMissile1_PLACEHOLDER.asset");
-            var srcPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(Src + "GameObject/CruiseMissile1_PLACEHOLDER.prefab");
-            if (!srcDef || !srcInfo || !srcPrefab) { log("  ! decoy donor missing"); return null; }
-            string key = "B52_" + code;
+            var prefab = rack ? (GameObject)new SerializedObject(rack).FindProperty("prefab").objectReferenceValue : null;
+            return prefab ? prefab.GetComponentsInChildren(T("MountedMissile"), true).FirstOrDefault() : null;
+        }
+
+        /// <summary>Length and diameter of one mounted weapon, from its renderers.</summary>
+        static (float len, float dia) UnitSize(Component unit)
+        {
+            var probe = (GameObject)Object.Instantiate(unit.gameObject);
+            var rs = probe.GetComponentsInChildren<Renderer>();
+            var b = rs.Length > 0 ? rs[0].bounds : new Bounds(Vector3.zero, new Vector3(0.4f, 0.4f, 3f));
+            foreach (var r in rs) b.Encapsulate(r.bounds);
+            Object.DestroyImmediate(probe);
+            return (Mathf.Max(1f, b.size.z), Mathf.Max(0.25f, Mathf.Max(b.size.x, b.size.y)));
+        }
+
+        /// <summary>The munition a mounted weapon fires: its WeaponInfo, missile prefab and MissileDefinition.</summary>
+        static (ScriptableObject info, GameObject prefab, ScriptableObject def) DonorMunition(Component unit)
+        {
+            var info = unit ? (ScriptableObject)new SerializedObject(unit).FindProperty("info").objectReferenceValue : null;
+            var prefab = info ? (GameObject)new SerializedObject(info).FindProperty("weaponPrefab").objectReferenceValue : null;
+            var missile = prefab ? prefab.GetComponent(T("Missile")) : null;
+            var def = missile ? (ScriptableObject)new SerializedObject(missile).FindProperty("definition").objectReferenceValue : null;
+            return (info, prefab, def);
+        }
+
+        static string Str(Object o, string field) => new SerializedObject(o).FindProperty(field).stringValue;
+
+        /// <summary>The weapon's own munition: MissileDefinition + WeaponInfo + missile prefab cloned from the donor
+        /// rack's munition, with the real name, description and weight. Records the info and the model scale for
+        /// MakeMount; false if the donor can't be read.</summary>
+        static bool MakeMunition(W w, ScriptableObject donorRack, Action<string> log)
+        {
+            var unit = DonorUnit(donorRack);
+            var (srcInfo, srcPrefab, srcDef) = DonorMunition(unit);
+            if (!srcDef) { log($"  ! {w.code}: donor munition missing in {donorRack.name}"); return false; }
+            var (len, _) = UnitSize(unit);
+            float scale = w.length > 0f ? w.length / len : 1f;
+            string airframe = Str(srcInfo, "weaponName"), hits = airframe;
+
+            // Another warhead (w.warhead): the airframe is srcPrefab, the warhead that family's. A nuclear airframe with a
+            // conventional warhead (CALCM: the ALCM's with the ALM-C450's) takes that munition's info and cost too.
+            Component warheadFrom = null; ScriptableObject valueFrom = srcDef, damageFrom = null;
+            if (w.warhead != null)
+            {
+                var wh = DonorMunition(DonorUnit(AssetDatabase.LoadAssetAtPath<ScriptableObject>(DoNotShip + Donor[w.warhead] + "_PLACEHOLDER.asset")));
+                if (!wh.def) { log($"  ! {w.code}: warhead donor {w.warhead} missing"); return false; }
+                warheadFrom = wh.prefab.GetComponent(T("Missile"));
+                if (new SerializedObject(srcInfo).FindProperty("nuclear").boolValue && !new SerializedObject(wh.info).FindProperty("nuclear").boolValue)
+                { srcInfo = wh.info; valueFrom = wh.def; }
+                else damageFrom = wh.info;
+                hits = Str(wh.info, "weaponName");
+            }
+            string key = "B52_" + w.code;
 
             var def = ScriptableObject.CreateInstance(srcDef.GetType()); EditorUtility.CopySerialized(srcDef, def); def.name = key;
             var info = ScriptableObject.CreateInstance(srcInfo.GetType()); EditorUtility.CopySerialized(srcInfo, info); info.name = "info_" + key;
@@ -226,53 +297,105 @@ namespace B52Tools
             var go = (GameObject)PrefabUtility.InstantiatePrefab(srcPrefab);
             PrefabUtility.UnpackPrefabInstance(go, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
             go.name = key;
-            go.transform.localScale = Vector3.one * DecoyScale;
+            if (scale != 1f) go.transform.localScale = Vector3.one * scale;
             var missile = go.GetComponent(T("Missile"));
             var ms = new SerializedObject(missile);
             ms.FindProperty("definition").objectReferenceValue = def;
             ms.FindProperty("info").objectReferenceValue = info;
-            ms.FindProperty("mass").floatValue = 115f;
-            float donorFin = ms.FindProperty("finArea").floatValue;
-            ms.FindProperty("finArea").floatValue = donorFin * 0.2f;
-            var motors = ms.FindProperty("motors");
-            for (int i = 0; i < motors.arraySize; i++)
+            if (warheadFrom)
             {
-                var m = motors.GetArrayElementAtIndex(i);
-                m.FindPropertyRelative("thrust").floatValue *= 0.2f;              // same thrust / finArea as the donor
-                m.FindPropertyRelative("fuelMass").floatValue = 45f;
-                m.FindPropertyRelative("burnTime").floatValue = 2400f;
+                var ws = new SerializedObject(warheadFrom);
+                foreach (var f in new[] { "warhead", "blastYield", "pierceDamage", "impactFuse", "impactFuseDelay" })
+                    ms.CopyFromSerializedProperty(ws.FindProperty(f));
+                // A submunition dispenser (the GBM-500LR's: its bomblets and casings stay as part of the model) would
+                // still open the bomb 2.5 km out instead of letting the warhead hit.
+                foreach (var c in go.GetComponents<MonoBehaviour>())
+                    if (c && new SerializedObject(c).FindProperty("submunitions") != null)
+                    { log($"  {w.code}: removed the {c.GetType().Name} (unitary warhead)"); Object.DestroyImmediate(c); }
+            }
+            float donorMass = ms.FindProperty("mass").floatValue, donorFin = ms.FindProperty("finArea").floatValue;
+            var motors = ms.FindProperty("motors");
+            float kg = w.unitKg;
+            if (w.decoy)
+            {
+                // MALD flight: 115 kg, a fifth of the donor's fin area and thrust (the same top speed), 2,400 s of fuel
+                ms.FindProperty("finArea").floatValue = donorFin * 0.2f;
+                for (int i = 0; i < motors.arraySize; i++)
+                {
+                    var m = motors.GetArrayElementAtIndex(i);
+                    m.FindPropertyRelative("thrust").floatValue *= 0.2f;
+                    m.FindPropertyRelative("fuelMass").floatValue = 45f;
+                    m.FindPropertyRelative("burnTime").floatValue = 2400f;
+                }
+            }
+            else
+            {
+                // The real weight, with thrust, fuel and fin area scaled with it: the same accelerations, top speed
+                // (sqrt(thrust / finArea)) and burn time, so it flies like the donor.
+                float r = kg / donorMass;
+                ms.FindProperty("finArea").floatValue = donorFin * r;
+                for (int i = 0; i < motors.arraySize; i++)
+                {
+                    var m = motors.GetArrayElementAtIndex(i);
+                    m.FindPropertyRelative("thrust").floatValue *= r;
+                    m.FindPropertyRelative("fuelMass").floatValue *= r;
+                }
+            }
+            ms.FindProperty("mass").floatValue = kg;
+            // The warhead lives on the missile prefab (Missile.blastYield / pierceDamage), not the info: the decoys
+            // used to keep the ALM-C450's 450 kg one and blew up at their aimpoint.
+            if (w.decoy || w.inert)
+            {
+                ms.FindProperty("blastYield").floatValue = w.inert ? 1f : 0f;   // practice bomb: a spotting charge
+                ms.FindProperty("pierceDamage").floatValue = 0f;
             }
             ms.ApplyModifiedPropertiesWithoutUndo();
+            float yield = ms.FindProperty("blastYield").floatValue;
             var prefabPath = $"{Dir}/{key}.prefab";
             var prefab = PrefabUtility.SaveAsPrefabAsset(go, prefabPath);
             Object.DestroyImmediate(go);
 
+            string desc = w.desc + (w.decoy || w.inert ? "" :
+                airframe == hits ? $" In game it flies and hits like the {airframe}." : $" In game it flies like the {airframe} and hits like the {hits}.");
             var ds = new SerializedObject(def);
             ds.FindProperty("jsonKey").stringValue = key;
-            ds.FindProperty("unitName").stringValue = name;
-            ds.FindProperty("code").stringValue = shortName;
-            ds.FindProperty("description").stringValue = description;
-            ds.FindProperty("radarSize").floatValue = 0.1f;
-            ds.FindProperty("mass").floatValue = 115f;
-            ds.FindProperty("value").floatValue = 0.3f;
+            ds.FindProperty("unitName").stringValue = w.name;
+            ds.FindProperty("description").stringValue = desc;
+            ds.FindProperty("mass").floatValue = kg;
+            foreach (var d in new[] { "length", "width", "height" }) ds.FindProperty(d).floatValue *= scale;
+            if (valueFrom != srcDef)
+            {
+                var vs = new SerializedObject(valueFrom);
+                foreach (var f in new[] { "value", "typeIdentity", "roleIdentity" }) ds.CopyFromSerializedProperty(vs.FindProperty(f));
+            }
+            if (w.decoy) { ds.FindProperty("code").stringValue = w.shortName; ds.FindProperty("radarSize").floatValue = 0.1f; ds.FindProperty("value").floatValue = 0.3f; }
             ds.FindProperty("unitPrefab").objectReferenceValue = prefab;
             ds.ApplyModifiedPropertiesWithoutUndo();
             var isx = new SerializedObject(info);
-            isx.FindProperty("weaponName").stringValue = name;
-            isx.FindProperty("shortName").stringValue = shortName;
-            isx.FindProperty("description").stringValue = description;
-            isx.FindProperty("blastDamage").floatValue = 0f;
-            isx.FindProperty("pierceDamage").floatValue = 0f;
-            isx.FindProperty("costPerRound").floatValue = 0.3f;
+            isx.FindProperty("weaponName").stringValue = w.name;
+            isx.FindProperty("shortName").stringValue = w.shortName;
+            isx.FindProperty("description").stringValue = desc;
+            if (w.decoy || w.inert)
+            {
+                isx.FindProperty("blastDamage").floatValue = 0f;
+                isx.FindProperty("pierceDamage").floatValue = 0f;
+            }
+            else if (damageFrom)
+            {
+                var dsx = new SerializedObject(damageFrom);
+                foreach (var f in new[] { "blastDamage", "pierceDamage", "armorTierEffectiveness" }) isx.CopyFromSerializedProperty(dsx.FindProperty(f));
+            }
+            if (w.decoy) isx.FindProperty("costPerRound").floatValue = 0.3f;
             isx.FindProperty("weaponPrefab").objectReferenceValue = prefab;
             isx.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(def); EditorUtility.SetDirty(info);
-            log($"  decoy {name}: 115 kg, fin area {donorFin * 0.2f:F2}, radar size 0.1");
-            return info;
+            MunitionInfo[w.code] = info; MunitionScale[w.code] = scale;
+            log($"  munition {key} ({w.name}): {kg} kg (donor {airframe} {donorMass} kg), model {len * scale:F2} m (x{scale:F2}), yield {yield}");
+            return true;
         }
 
         /// <summary>Missiles that load on the bay's rotary launcher rather than clip-in racks.</summary>
-        static bool IsRotary(string family) => family.StartsWith("cruise") || family == "tbm_nuke" || family == "ashm1";
+        static bool IsRotary(string family) => family.StartsWith("cruise") || family == "calcm" || family == "tbm_nuke" || family == "ashm1";
 
         // Bay: 10.3 m long x 1.7 m wide x 1.8 m tall. Cruise missiles go on an 8-round rotary launcher; bombs on
         // clip-in racks in rows x columns x layers. Origin is the bay centre.

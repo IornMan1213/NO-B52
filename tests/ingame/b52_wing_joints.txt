@@ -6,11 +6,16 @@ expectac B52J
 wait 3
 tod 13
 wait 2
-camat wing1_L 0 1.2 -14 35 b52_joint_w1_aft.png
-camat wing1_L 0 1.0 14 35 b52_joint_w1_fwd.png
-camat wing2_L 0 1.0 -12 35 b52_joint_w2_aft.png
-camat wing2_L 0 0.8 12 35 b52_joint_w2_fwd.png
-camat wingtip_L 0 0.8 -10 35 b52_joint_tip_aft.png
-camat flap2_L 0 0.8 -8 35 b52_joint_flap_aft.png
-camat wing1_R 0 1.2 -14 35 b52_joint_w1R_aft.png
+# The joints run chordwise (each part is cut at a span station), so a crack only shows looking along the span across
+# it: each part's pivot sits at its inboard joint, and the camera is a few metres inboard or outboard of it (aircraft
+# frame: the left wing is -x), a metre above the skin, looking across the joint at about 10 deg. Shots along the
+# chord (the first version) see the crack edge-on.
+camat wing1_L 6 1.0 -1 30 b52_joint_w1_in.png
+camat wing1_L -6 1.0 -1 30 b52_joint_w1_out.png
+camat wing2_L 5 0.9 -1 30 b52_joint_w2_in.png
+camat wing2_L -5 0.9 -1 30 b52_joint_w2_out.png
+camat wingtip_L 4 0.8 -1 30 b52_joint_tip_in.png
+camat wingtip_L -4 0.8 -1 30 b52_joint_tip_out.png
+camat flap2_L 4 0.8 -2 30 b52_joint_flap_in.png
+camat wing1_R -6 1.0 -1 30 b52_joint_w1R_in.png
 say END

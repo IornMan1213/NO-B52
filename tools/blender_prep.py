@@ -326,16 +326,19 @@ def make_spoilers(sgn, a, b):
     clear = keys + [k for k in parts if k.startswith('pod') and k.endswith(sd)]
     panels = bmesh.new()
     per = [bmesh.new() for _ in range(n_pan)]
-    for i in range(n_pan):
+    def span(i):
         # neighbouring panels share a cut line: a strip of skin between them was too thin for the livery bake
         # and kept the plain grey under the camouflage
-        s0 = t0 + (t1 - t0) * i / n_pan
-        s1 = t0 + (t1 - t0) * (i + 1) / n_pan
+        return t0 + (t1 - t0) * i / n_pan, t0 + (t1 - t0) * (i + 1) / n_pan
+
+    def corners(i):
         # back corners on the edge above, front corners on a line along the hinge; the sides run along y
-        p0 = a.lerp(b, s0) + fwd * back_at(s0)
-        p1 = a.lerp(b, s1) + fwd * back_at(s1)
-        f0 = a.lerp(b, s0) + fwd * FRONT
-        f1 = a.lerp(b, s1) + fwd * FRONT
+        s0, s1 = span(i)
+        return a.lerp(b, s0) + fwd * back_at(s0), a.lerp(b, s1) + fwd * back_at(s1), a.lerp(b, s0) + fwd * FRONT, a.lerp(b, s1) + fwd * FRONT
+
+    def plate(i, p0, p1, f0, f1, fill):
+        # fill: not a panel but a piece of plain skin, part of the wing (the zipper fill, below): built the same way
+        # (sampled skin, slots bridged, paint from the solid skin beside them, dark underneath) but no well under it
         quad = [p0, p1, f1, f0]
         lo_x, hi_x = min(q.x for q in quad), max(q.x for q in quad)
         lo_y, hi_y = min(q.y for q in quad), max(q.y for q in quad)
@@ -391,7 +394,7 @@ def make_spoilers(sgn, a, b):
                     hit = tree.ray_cast(Vector((q.x + ox, q.y + oy, 10.0)), -up, 30.0)
                     if hit[0] is not None and (best[0] is None or hit[0].z > best[0].z + 0.015): best = hit
                 grid[u, v] = None if best[0] is None else (Vector((q.x, q.y, best[0].z)), best[2])
-        if sum(1 for g in grid.values() if g) < 6: samp.free(); continue
+        if sum(1 for g in grid.values() if g) < 6: samp.free(); return
         # per chordwise column, a straight line through its samples; one more than 1.5 cm under it went through a slot
         # and takes the line's height (a single plane over the whole panel sat up to 3 cm under the curved skin)
         filled = {k_ for k_, g in grid.items() if g is None}
@@ -421,6 +424,24 @@ def make_spoilers(sgn, a, b):
                 nb = next((grid[u2, v] for u2 in sorted(range(NU + 1), key=lambda x: abs(x - u)) if grid[u2, v]), None)
                 q = gpt(u, v)
                 grid[key] = (Vector((q.x, q.y, nb[0].z)), nb[1])
+        # Along the span, each row of a panel (or fill) runs straight from its inboard to its outboard edge wherever
+        # the sampled skin kinks: the source skin has a step 1.5-2.5 cm high running diagonally across the
+        # fourth panel, and the panel copied it as a crease whose tilted faces caught the sun as a white speck
+        # (EX20). A spoiler is a stiff plate; straightened, the row twists under 1 deg and its ends still meet the
+        # skin beside it. Rows that bend less than 6 mm are left as sampled.
+        for v in range(NV + 1):
+            z0, z1 = grid[0, v][0].z, grid[NU, v][0].z
+            if max(abs(grid[u, v][0].z - (z0 + (z1 - z0) * u / NU)) for u in range(NU + 1)) > 0.006 * S:
+                for u in range(1, NU):
+                    g = grid[u, v]
+                    grid[u, v] = (Vector((g[0].x, g[0].y, z0 + (z1 - z0) * u / NU)), g[1])
+        mfill = None
+        if fill:
+            # one material for the whole fill: the one along its back edge (the light trailing-edge strip). The source
+            # skin's two materials meet in a zigzag along the slots, and square by square that came out as steps.
+            rear = [samp.faces[grid[u, 0][1]].material_index for u in range(NU + 1)]
+            mfill = max(set(rear), key=rear.count)
+            filled |= {k_ for k_, g in grid.items() if samp.faces[g[1]].material_index != mfill}
         valid = list(grid.values())
         n_ = len(valid); mx = sum(g[0].x for g in valid) / n_; my = sum(g[0].y for g in valid) / n_; mz = sum(g[0].z for g in valid) / n_
         sxx = sum((g[0].x - mx) ** 2 for g in valid); sxy = sum((g[0].x - mx) * (g[0].y - my) for g in valid)
@@ -435,11 +456,14 @@ def make_spoilers(sgn, a, b):
             A, B, C = (l.vert.co for l in f.loops)
             ua, ub, uc = (Vector((l[uvl].uv.x, l[uvl].uv.y, 0)) for l in f.loops)
             r = geometry.barycentric_transform(pt, A, B, C, ua, ub, uc)
-            return r.x, r.y
+            # kept a pixel inside the image: carried past a triangle on the texture's edge, the coordinates ran over
+            # it and wrapped round to the other side, and the spoiler texture's far edge is white: a white speck on
+            # the fourth panel of each wing (EX20)
+            return min(max(r.x, 0.004), 0.996), min(max(r.y, 0.004), 0.996)
 
         # 3. the panel: its top is the skin's (texture and paint), 3 cm thick, dark underneath and round its edges
         pm = bmesh.new()
-        puv = pm.loops.layers.uv.new('UVMap')
+        puv = pm.loops.layers.uv.new(parts[keys[0]].loops.layers.uv.active.name if fill else 'UVMap')
         TH = 0.03 * S
         top = {k_: pm.verts.new(g[0]) for k_, g in grid.items()}
         bot = {k_: pm.verts.new(g[0] - up * TH) for k_, g in grid.items()}
@@ -451,8 +475,10 @@ def make_spoilers(sgn, a, b):
                 # corners have, and a corner on another material borrows a same-material corner's triangle (the
                 # source textures are separate images: mixing their coordinates painted dark wedges on the panels)
                 mats = [samp.faces[grid[k_][1]].material_index for k_ in ks]
-                m = max(set(mats), key=mats.count)
-                donor = next(grid[k_][1] for k_, mm in zip(ks, mats) if mm == m)
+                m = max(set(mats), key=mats.count) if mfill is None else mfill
+                donor = next((grid[k_][1] for k_, mm in zip(ks, mats) if mm == m), None)
+                if donor is None:                          # fill: no corner on its material, the nearest point that is
+                    donor = grid[min((k2 for k2 in grid if k2 not in filled), key=lambda k2: (k2[0] - u) ** 2 + (k2[1] - v) ** 2)][1]
                 f = pm.faces.new([top[k_] for k_ in ks]); f.normal_update()
                 flipped = f.normal.z < 0
                 if flipped: f.normal_flip()
@@ -464,7 +490,9 @@ def make_spoilers(sgn, a, b):
                         # out at its own position, the texture there shows the slot drawn in, as dark blocks)
                         src = min((k2 for k2 in grid if k2 not in filled), key=lambda k2: (k2[0] - k_[0]) ** 2 + (k2[1] - k_[1]) ** 2)
                         fi = grid[src][1] if samp.faces[grid[src][1]].material_index == m else donor
-                        l[puv].uv = uv_at(grid[src][0], fi)
+                        # (the fill: that solid triangle's mapping carried on to this point, so the paint runs on
+                        # instead of standing in flat blocks of the one colour)
+                        l[puv].uv = uv_at(l.vert.co if fill else grid[src][0], fi)
                     else:
                         fi = grid[k_][1] if samp.faces[grid[k_][1]].material_index == m else donor
                         l[puv].uv = uv_at(l.vert.co, fi)
@@ -481,8 +509,9 @@ def make_spoilers(sgn, a, b):
             f.normal_update()
             if f.normal.dot((top[ka].co + top[kb].co) / 2 - ctr) < 0: f.normal_flip()
             f.material_index = dark
-        me = bpy.data.meshes.new('t'); pm.to_mesh(me); panels.from_mesh(me); per[i].from_mesh(me); bpy.data.meshes.remove(me)
-        pm.free()
+        if not fill:
+            me = bpy.data.meshes.new('t'); pm.to_mesh(me); panels.from_mesh(me); per[i].from_mesh(me); bpy.data.meshes.remove(me)
+            pm.free()
 
         # 4. the wing's skin under the panel, and everything down to 20 cm below it (the cove, the slots), is
         #    replaced by a clean dark well: a floor 8 cm down and walls up to the skin's cut edge
@@ -513,7 +542,12 @@ def make_spoilers(sgn, a, b):
             if k.startswith('pod') and gone: print(f'SPOILER {sd}{i + 1}: {len(gone)} faces of {k}\'s fairing under the panel cleared')
             if gone and k.startswith('wing') and (home is None or len(gone) > home[1]): home = (k, len(gone))
             bmesh.ops.delete(bm, geom=gone, context='FACES')
-        if home:
+        if fill:
+            # the plate joins the wing part that had the most skin under it
+            me = bpy.data.meshes.new('t'); pm.to_mesh(me); parts[home[0] if home else f'wing1_{sd}'].from_mesh(me)
+            bpy.data.meshes.remove(me); pm.free()
+            print(f'SPOILER zipper {sd}{i + 1}: {len(grid)} points of plain skin, {home[1] if home else 0} faces under it cleared')
+        elif home:
             bm = parts[home[0]]
             # the floor reaches 1 cm past the panel's sides along the hinge, so neighbouring wells' floors overlap:
             # ending both on the shared line left a hairline you could see the sky down between two raised panels
@@ -545,6 +579,25 @@ def make_spoilers(sgn, a, b):
                 for tri in ((q[0], q[1], q[2]), (q[0], q[2], q[3])):
                     two_sided(list(tri), inward, -inward * 0.01 * S)
         samp.free()
+
+    # The zipper (the source skin's row of 50 slots along the outboard spoilers, from their back edge to the flap hinge
+    # line) is filled in as plain skin: its slots stood as a toothed row of frames on the wing, stepped at the inboard
+    # end, and with the flaps down they looked into the wing as a black lattice (EX20). Done before the panels, which
+    # then sample it as skin; one piece behind each panel along the row, from the panel's back edge to 1 cm ahead of
+    # the hinge line (the wing ends there).
+    ZBACK = 0.01 / 0.887 * S
+    ZEND = 1.03                                            # the row ends about 1.02 along the hinge line
+    for i in range(n_pan + 1):
+        if i < n_pan:
+            s0, s1 = span(i)
+            p0, p1, _, _ = corners(i)
+        else:                                              # the row's last slots, just past the outer panel
+            s0, s1 = t1, ZEND
+            p0, p1 = a.lerp(b, s0) + fwd * back_at(s0), a.lerp(b, s1) + fwd * back_at(s1)
+        if s1 <= 0.65: continue                            # the row runs from 0.65 of the hinge line
+        plate(i, a.lerp(b, s0) + fwd * ZBACK, a.lerp(b, s1) + fwd * ZBACK, p0, p1, True)
+    for i in range(n_pan):
+        plate(i, *corners(i), False)
     if not panels.faces: raise SystemExit(f'spoilers_{sd}: no wing skin found under the panels')
     add(f'spoilers_{sd}', panels)
     SPOILER_PANELS[sd] = (per, hinge, -across if (-across).y > 0 else across)

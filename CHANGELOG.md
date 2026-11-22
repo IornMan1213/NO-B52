@@ -4,10 +4,43 @@ Player-facing changes in each release.
 
 ## Unreleased
 
-- **AI B-52s fly a B-52's approach.** They flew the landing pattern at a fighter's speed (600 km/h and more) and
-  dove at the runway. They now fly the pattern at about 240 kt, ease down to landing speed on final, lower the gear
-  early for the drag, and follow the glide path by their flight path instead of diving at it. They still don't always
-  make the runway: on short final they can sink below the glide path and land short.
+- **Every B-52 weapon is its own munition.** Each was the game's closest munition under the B-52's rack name, and the
+  game showed and weighed it as that: a load of Mk 82s read "PAB-250 x51" in the weapon list and on the HUD, and
+  every weapon weighed what the game's one does. Now each has its real name, a short description (saying which game
+  weapon it flies and hits like) and its real weight, and still flies like the game munition it is made from. Weights
+  that change noticeably: 20 SRAMs drop from 50 t to 20 t, 16 CALCMs go from 14 t to 31 t, and the Mk 84, GBU-28,
+  JASSM, LRASM and AGM-142 loads all get heavier.
+- **Rack names keep "(rotary)" and "(HSAB)"** in the loadout menu, and the tail turret's name keeps its round count.
+- **MALD and MALD-J no longer explode.** They still carried the 450 kg warhead of the cruise missile they were made
+  from, and blew up at their aimpoint. They now have no warhead, as the real decoys don't.
+- **CALCM is conventional, on the ALCM's airframe.** It used the game's shorter conventional cruise missile; it now
+  has the 6.3 m ALCM's airframe with the conventional warhead.
+- **SRAM, AGM-142 and JSOW are their real size.** The SRAM used the game's 6.9 m ballistic missile; it is now 4.83 m.
+  The AGM-142 and JSOW used weapons half their size; they are now scaled up to 4.8 m and 4.1 m.
+- **GBU-10 and GBU-31 are single 2,000 lb bombs.** They were built on the game's GBM-500LR, which opens 2.5 km
+  short of the target and scatters 12 smart submunitions, so they worked as cluster bombs. They keep its glide body
+  and guidance, and now hit with the warhead of the game's 500 kg bomb (GPO-500).
+- **GBU-54 is a 500 lb bomb, 15 in the bay.** It is a Mk 82 with a laser JDAM kit, but was built as a 2,000 lb bomb,
+  8 to a bay.
+- **The BDU-48 practice bomb carries only a spotting charge**, rather than exploding like the 125 kg bomb it is made from.
+- The AGM-84 Harpoon weighs what the air-launched missile does (519 kg; 691 kg was the ship-launched one with its booster).
+
+- **Smoother wings behind the spoilers.** The row of slots behind the outboard spoilers, with its stepped inboard
+  end and the black lattice it showed with the flaps down, is filled in as plain skin. The white speck on the fourth
+  spoiler panel of each wing is gone, and that panel no longer has a crease across it.
+- **Wingtips no longer twist off while taxiing.** The wingtip outrigger wheels' mountings were built for the light
+  load they carry with the wings level. A B-52 braking or turning on the ground leans onto one, and its push twisted
+  the wingtip off (seen with AI B-52s taxiing out of the heavy hangar, and one parked). The wingtips' own mountings
+  are now built for eight times that load; the rest of the wing is unchanged.
+- **Guests' B-52s no longer spawn inside a hangar and break up.** At an airbase without a heavy hangar the B-52
+  spawns outside the door, but on a guest's PC it appeared inside the stock hangar, wings through the walls, and
+  destroyed itself. It now appears outside on every PC.
+- **AI B-52s land.** They used to fly the landing pattern at a fighter's speed (600 km/h and more), porpoise through
+  the final turn and dive at the runway. Now they fly the pattern at about 240 kt, line up on the runway centreline
+  from well out, follow the glide path with the speedbrake when fast, flare, and touch down gently; after landing they
+  brake straight down the runway to taxi speed before turning off. When an approach can't be saved (too high, not
+  lined up in time, past the runway, or slow and sinking) they go around and try again. Not every approach ends in a
+  landing yet.
 - **Working caution and warning lights.** The row of lamps under the glareshield was painted on, all lit. Each lamp is
   now dark until its condition trips: fire, engine out, either wing's hydraulics, gear down, gear unsafe, low fuel,
   fuel leak, chute, speedbrake, bay doors open, crosswind crab set, all engines running, low altitude with the gear

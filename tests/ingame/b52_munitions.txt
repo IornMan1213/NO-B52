@@ -1,0 +1,35 @@
+say START B-52J munitions: every rack fires its own weapon (name, weight); JASSM-ER, MALD and Mk 82 release and fly
+include spawn.txt B52J
+expectac B52J
+b52check
+loadout bay B52_AGM158B_bayx8
+loadout pylon B52_ADM160B_hsabx8
+mass
+runway
+wait 3
+takeoff 1.0 300 0.5
+wait 45
+setgear false
+wait 25
+state
+mass
+mwatch 45
+salvo 0 1 1
+wait 4
+salvo 1 1 1
+wait 45
+mass
+loadout pylon none
+loadout bay B52_MK82_bayx27
+wait 2
+mass
+mwatch 25
+salvo 0 3 0.3
+wait 25
+loadout bay B52_GBU31_bayx8
+wait 2
+mwatch 40
+salvo 0 2 0.5
+wait 40
+state
+say END

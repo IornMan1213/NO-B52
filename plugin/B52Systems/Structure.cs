@@ -38,6 +38,7 @@ namespace B52Systems
         private const float G = 9.81f;
         private const float QDive = 0.5f * 1.225f * 205f * 205f;   // design dive speed 400 kt EAS
         private const float CnMax = 1.2f;
+        private const float OutriggerTipShare = 0.08f;             // share of the weight on one outrigger, for the tip's own root
         private const float Tau = 0.06f;                           // load filter: physics steps carry contact spikes
 
         private static readonly AccessTools.FieldRef<UnitPart, float> BaseMass = AccessTools.FieldRefAccess<UnitPart, float>("baseMass");
@@ -239,21 +240,27 @@ namespace B52Systems
                 // Gear mountings are built for their leg's share of the aircraft's weight at the 2 g landing limit, x 1.5:
                 // each of the four main trucks about a quarter of it, each wingtip outrigger about 1% (a ton or two). Without
                 // this a part carrying a gear leg (the forward fuselage its trucks) was built for flight loads alone and
-                // broke under the aircraft's own weight on the runway.
+                // broke under the aircraft's own weight on the runway. The wingtip's own torsion and shear are built for 8%
+                // (some 18 t) on its outrigger: on the narrow bicycle gear a braking or turning B-52 leans onto one, and its
+                // push twisted a wingtip off on the AI's taxi out of the hangar (21 Nov, 9 m/s); a parked one leaning on its
+                // outrigger (390 kN) sheared one off. Only the tip's own root: the same share in bending nearly doubled the
+                // outer wing's bending strength.
                 foreach (var s in n.subtree)
                     foreach (var g in s.gears)
                     {
-                        float share = g.name.Contains("_O") ? 0.01f : 0.25f;
+                        bool outrigger = g.name.Contains("_O");
+                        float share = outrigger ? 0.01f : 0.25f;
                         float Fmax = 3.0f * share * (structure + fuel) * G;
+                        float tip = outrigger && s == n ? OutriggerTipShare / share : 1f;   // the tip's own torsion and shear
                         var at = g.transform.position;
                         var Fv = root.up * Fmax; var Fd = -root.forward * (0.75f * Fmax);
                         var Mv = Vector3.Cross(at - rootW, Fv); var Md = Vector3.Cross(at - rootW, Fd);
                         // either sense: a part's own weight and the gear's push can leave its root loaded either way
                         float b = Mathf.Abs(Vector3.Dot(Mv, bend)) + Mathf.Abs(Vector3.Dot(Md, bend));
                         up += b; down += b;
-                        tors += Mathf.Abs(Vector3.Dot(Mv, spar)) + Mathf.Abs(Vector3.Dot(Md, spar));
+                        tors += tip * (Mathf.Abs(Vector3.Dot(Mv, spar)) + Mathf.Abs(Vector3.Dot(Md, spar)));
                         chord += Mathf.Abs(Vector3.Dot(Mv, root.up)) + Mathf.Abs(Vector3.Dot(Md, root.up));
-                        sF += Fmax; sFDown += Fmax; sFCross += 0.75f * Fmax;
+                        sF += tip * Fmax; sFDown += tip * Fmax; sFCross += tip * 0.75f * Fmax;
                     }
                 n.bendLocal = pt.InverseTransformDirection(bend); n.sparLocal = pt.InverseTransformDirection(spar);
                 n.upLocal = pt.InverseTransformDirection(root.up);
@@ -482,6 +489,9 @@ namespace B52Systems
         {
             n.requested = true;
             Plugin.Log.LogInfo($"B-52J {aircraft.name}: {n.part.name} broke off: {n.why}; {aircraft.speed:F0} m/s, alt {aircraft.radarAlt:F0} m");
+            foreach (var s in n.subtree)                                   // a gear leg pushing on it: how hard
+                foreach (var g in s.gears)
+                    if (GearForce(g, out _, out var Fg)) Plugin.Log.LogInfo($"B-52J   {g.name} on {s.part.name}: ground force {Fg.magnitude / 1000f:F0} kN");
             aircraft.DetachPart(n.part.id, rb.GetPointVelocity(rootW), n.part.transform.position - n.parent.part.transform.position);
         }
 

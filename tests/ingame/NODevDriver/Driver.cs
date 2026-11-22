@@ -170,6 +170,15 @@ namespace NODevDriverB52
                     Logger.LogInfo($"  clicking '{Label(hit)}' ({hit.name})");
                     hit.onClick.Invoke();
                     break;
+                case "joinside":   // joinside left|right: the faction join button on that side, whatever its label
+                    // (DarkSkies FactionGate can rename the factions on the join screen, say Boscali to Poland)
+                    var sides = FindObjectsOfType<Button>().Where(b => b.isActiveAndEnabled && b.interactable && b.name == "Join Header")
+                        .OrderBy(b => b.transform.position.x).ToList();
+                    if (sides.Count == 0) { Logger.LogWarning("  no faction join buttons"); break; }
+                    var side = arg.Trim() == "right" ? sides[sides.Count - 1] : sides[0];
+                    Logger.LogInfo($"  joining '{Label(side)}' ({arg.Trim()})");
+                    side.onClick.Invoke();
+                    break;
                 case "clickat":
                     var xy = arg.Split(' ');
                     var ped = new PointerEventData(EventSystem.current) { position = new Vector2(float.Parse(xy[0]), Screen.height - float.Parse(xy[1])), button = PointerEventData.InputButton.Left };
@@ -777,8 +786,9 @@ namespace NODevDriverB52
                     if (!BepInEx.Bootstrap.Chainloader.PluginInfos.TryGetValue(a[0], out var pi)) { Logger.LogWarning("  no plugin " + a[0]); break; }
                     var cfg = pi.Instance.Config;
                     var def = new BepInEx.Configuration.ConfigDefinition(a[1], a[2]);
-                    if (!cfg.TryGetEntry<string>(def, out var e)) { Logger.LogWarning($"  no string entry {a[1]}/{a[2]}"); break; }
-                    try { e.Value = a[3]; Logger.LogInfo($"  {a[1]}/{a[2]} = {e.Value}"); } catch (System.Exception ex) { Logger.LogWarning("  " + ex.Message); }
+                    if (!cfg.ContainsKey(def)) { Logger.LogWarning($"  no entry {a[1]}/{a[2]}"); break; }
+                    var e = cfg[def];   // any type: the value is converted from its text form (true/false, numbers, strings)
+                    try { e.SetSerializedValue(a[3]); Logger.LogInfo($"  {a[1]}/{a[2]} = {e.BoxedValue}"); } catch (System.Exception ex) { Logger.LogWarning("  " + ex.Message); }
                     break;
                 }
                 case "texlimit":   // texlimit <n>: QualitySettings.globalTextureMipmapLimit (0 full, 1 half, 2 quarter: the game's Texture Quality)
@@ -1367,6 +1377,11 @@ namespace NODevDriverB52
                     foreach (var hh in hits.OrderBy(x => x.t).Take(8)) Logger.LogInfo($"    {hh.t:F2} m: {hh.s}");
                     break;
                 }
+                case "mwatch":   // mwatch <seconds>: follow every missile or bomb released in that time (munition, mass, speed, height every 2 s, how it ends); passes if one flew
+                {
+                    StartCoroutine(MissileWatch(float.Parse(arg, System.Globalization.CultureInfo.InvariantCulture)));
+                    break;
+                }
                 case "salvo":   // salvo <station> <trigger pulls> [interval s]: select that weapon station and pull the trigger; checks something left
                 {
                     var hud = SceneSingleton<CombatHUD>.i; var ac = hud != null ? hud.aircraft : null;
@@ -1493,6 +1508,37 @@ namespace NODevDriverB52
             GameObject.Find("MiG29_brake_chute") != null
             || FindObjectsOfType<MeshRenderer>().Any(r => r.name == "B52_DragChute" && r.GetComponents<MonoBehaviour>().All(m => m.GetType().Name != "ChuteDrop"));
 
+        System.Collections.IEnumerator MissileWatch(float seconds)
+        {
+            var seen = new System.Collections.Generic.Dictionary<Missile, (float t0, float maxSpeed, string last)>();
+            var existing = new System.Collections.Generic.HashSet<Missile>(FindObjectsOfType<Missile>());
+            float t0 = Time.time, nextLog = 0f;
+            while (Time.time - t0 < seconds)
+            {
+                foreach (var m in FindObjectsOfType<Missile>())
+                {
+                    if (existing.Contains(m) || m.definition == null) continue;
+                    if (!seen.ContainsKey(m))
+                    {
+                        seen[m] = (Time.time, 0f, "");
+                        Logger.LogInfo($"  mwatch: released {m.definition.jsonKey} ({m.definition.unitName}), {m.rb.mass:F1} kg, scale {m.transform.lossyScale.x:F2}");
+                    }
+                    var s = seen[m];
+                    float v = m.rb.velocity.magnitude;
+                    seen[m] = (s.t0, Mathf.Max(s.maxSpeed, v), $"{Time.time - s.t0:F0} s: {v:F0} m/s, {m.rb.mass:F1} kg, alt {m.transform.position.GlobalY():F0} m{(m.disabled ? ", disabled" : "")}");
+                }
+                if (Time.time > nextLog)
+                {
+                    nextLog = Time.time + 2f;
+                    foreach (var kv in seen) if (kv.Key) Logger.LogInfo($"  mwatch {kv.Key.definition.jsonKey}: {kv.Value.last}");
+                }
+                yield return null;
+            }
+            foreach (var kv in seen)
+                Logger.LogInfo($"  mwatch end {(kv.Key ? kv.Key.definition.jsonKey : "(gone)")}: top speed {kv.Value.maxSpeed:F0} m/s, last {kv.Value.last}{(kv.Key ? "" : ", gone")}");
+            Test(seen.Count > 0 && seen.Values.Any(s => s.maxSpeed > 50f), $"mwatch: {seen.Count} released and flew");
+        }
+
         System.Collections.IEnumerator Salvo(Aircraft ac, int station, int pulls, float every)
         {
             if (station >= ac.weaponStations.Count) { Test(false, $"salvo: no station {station} ({ac.weaponStations.Count} stations)"); yield break; }
@@ -1561,6 +1607,8 @@ namespace NODevDriverB52
             }
             if (ai == null) { Test(false, "AI aircraft: none spawned within 60 s"); yield break; }
             Logger.LogInfo($"  trackai: found {ai.definition.unitName} after {Time.time - t0:F0} s");
+            foreach (var rb in ai.GetComponentsInChildren<Rigidbody>(true))   // log what it bumps into while it taxis
+                if (!rb.GetComponent<ContactLog>()) rb.gameObject.AddComponent<ContactLog>().Init(ai, Logger);
             yield return Track(ai, seconds);
         }
 
@@ -1893,5 +1941,24 @@ System.Collections.IEnumerator GTest(Aircraft ac, float pitch, bool check = true
             foreach (var kv in worst.OrderByDescending(kv => kv.Value).Take(10)) Logger.LogInfo($"    {kv.Key.name}: {kv.Value * 100f:F1} cm");
         }
 
+    }
+
+    /// <summary>Logs collisions between a tracked aircraft and anything that isn't part of it (trackai).</summary>
+    internal class ContactLog : MonoBehaviour
+    {
+        private Aircraft ac; private BepInEx.Logging.ManualLogSource log; private float lastT = -10f; private string lastWhat;
+        public void Init(Aircraft a, BepInEx.Logging.ManualLogSource l) { ac = a; log = l; }
+        private void OnCollisionEnter(Collision c)
+        {
+            if (ac == null || c.contactCount == 0) return;
+            var other = c.collider; if (other == null || other.GetComponentInParent<Aircraft>() == ac) return;
+            var cp = c.GetContact(0); var own = cp.thisCollider;
+            string path = other.name; for (var t = other.transform.parent; t != null && path.Length < 160; t = t.parent) path = t.name + "/" + path;
+            string what = (own ? own.name : "?") + " -> " + path;
+            if (what == lastWhat && Time.time - lastT < 1f) return;
+            lastWhat = what; lastT = Time.time;
+            var lp = ac.transform.InverseTransformPoint(cp.point);
+            log.LogInfo($"  contact: {what} (layer {LayerMask.LayerToName(other.gameObject.layer)}), impulse {c.impulse.magnitude:F0} N.s, at aircraft ({lp.x:F1}, {lp.y:F1}, {lp.z:F1}), {ac.speed:F1} m/s");
+        }
     }
 }
