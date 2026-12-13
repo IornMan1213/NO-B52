@@ -76,6 +76,31 @@ namespace NODevDriverB52
             var cm = calcm && calcm.info && calcm.info.weaponPrefab ? calcm.info.weaponPrefab.GetComponent<Missile>() : null;
             float cy = cm && yieldField != null ? (float)yieldField.GetValue(cm) : -1f;
             test(cm && !calcm.info.nuclear && cy > 0f && cy < 10000f, $"CALCM is conventional (yield {cy}, nuclear {(calcm && calcm.info ? calcm.info.nuclear : true)})");
+            // Flight of each powered munition (WP12): top speed at 8 km and at sea level, burn time, and the powered range
+            // at the 8 km speed, against the range the AI launches from
+            var topSpeed = typeof(Missile).GetMethod("GetTopSpeed", Any);
+            var motorsF = typeof(Missile).GetField("motors", Any);
+            foreach (var m in racks.GroupBy(r => r.info).Select(g => g.First()).OrderBy(r => r.jsonKey))
+            {
+                var mis = m.info && m.info.weaponPrefab ? m.info.weaponPrefab.GetComponent<Missile>() : null;
+                var ms = mis && motorsF != null ? motorsF.GetValue(mis) as Array : null;
+                if (ms == null || ms.Length == 0 || topSpeed == null) continue;
+                var last = ms.GetValue(ms.Length - 1);
+                float burn = (float)last.GetType().GetField("burnTime", Any).GetValue(last);
+                float vHigh = (float)topSpeed.Invoke(mis, new object[] { 8000f, 8000f }), vLow = (float)topSpeed.Invoke(mis, new object[] { 0f, 0f });
+                float y = yieldField != null ? (float)yieldField.GetValue(mis) : -1f;
+                log.LogInfo($"  flight {m.info.weaponName}: top speed {vHigh:F0} m/s at 8 km, {vLow:F0} m/s at sea level; burn {burn:F0} s, " +
+                            $"powered range {vHigh * burn / 1000f:F0} km; AI range {m.info.targetRequirements.maxRange / 1000f:F0} km; yield {y / 1e6f:F3} kt");
+            }
+            // AI B-52s: a decoy aimed at a unit mustn't count as an attack on it (B52Systems.DecoysAreNotAttacks)
+            var tic = typeof(Missile).GetMethod("TargetIDChanged", Any);
+            var owners = tic == null ? null : HarmonyLib.Harmony.GetPatchInfo(tic)?.Postfixes.Select(p => p.PatchMethod.DeclaringType?.FullName).ToList();
+            test(owners != null && owners.Contains("B52Systems.DecoysAreNotAttacks"),
+                 $"decoys don't count as attacks: Missile.TargetIDChanged postfixes {(owners == null ? "none" : string.Join(", ", owners))}");
+            var sc = typeof(OpticalSeekerCruiseMissile).GetMethod("SlowChecks", Any);
+            var pre = sc == null ? null : HarmonyLib.Harmony.GetPatchInfo(sc)?.Prefixes.Select(p => p.PatchMethod.DeclaringType?.FullName).ToList();
+            test(pre != null && pre.Contains("B52Systems.DecoysFlyWithoutTarget"),
+                 $"decoys fly on without a target: OpticalSeekerCruiseMissile.SlowChecks prefixes {(pre == null ? "none" : string.Join(", ", pre))}");
         }
 
         const BindingFlags Any = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;

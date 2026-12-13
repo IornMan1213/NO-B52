@@ -140,6 +140,31 @@ namespace B52Tools
             new W("MK65",    "Mk 65 Quickstrike",  "bomb_500",    8, 5, 1086, "MK-65", "2,000 lb air-dropped naval mine."),
         };
 
+        /// <summary>Where the real weapon differs from the game munition it is made from (the user's picks, WP12).
+        /// yieldKt: the real warhead (the game's yields are in kg of TNT). rangeKm: the AI's launch range, and the motor's
+        /// burn time is stretched by burnScale so it flies that far (measured in game: b52check logs each one's top speed
+        /// and powered range). thrustScale: top speed goes with sqrt(thrust). unguided: the game's bombs all steer
+        /// to their aimpoint; these fall where they're dropped.</summary>
+        class Real { public float yieldKt, rangeKm, burnScale = 1f, thrustScale = 1f, thrustN, burnS; public bool unguided, keepBoost; }
+        static readonly Dictionary<string, Real> Reals = new Dictionary<string, Real>
+        {
+            { "B61",     new Real { yieldKt = 340f } },       // B61-7 top setting
+            { "B83",     new Real { yieldKt = 1200f } },
+            { "B53",     new Real { yieldKt = 9000f } },
+            { "AGM86B",  new Real { yieldKt = 150f } },       // W80-1
+            { "AGM129",  new Real { yieldKt = 150f } },       // W80-1
+            { "AGM181",  new Real { yieldKt = 150f } },       // W80-4 (figure not public; the W80-1's)
+            { "AGM69",   new Real { yieldKt = 200f } },       // W69
+            // Ranges at the sea-level cruise speed b52check measured (they fly low): 345 m/s for the JASSM family
+            { "AGM142",  new Real { rangeKm = 80f,  thrustN = 2900f, burnS = 270f, keepBoost = true } },   // the donor's 3.5 s rocket kick, then 270 s of sustainer at ~280 m/s for 80 km
+            { "AGM158A", new Real { rangeKm = 370f, burnScale = 1.8f } },               // 600 s -> 1,080 s
+            { "AGM158B", new Real { rangeKm = 925f, burnScale = 4.5f } },               // 600 s -> 2,700 s
+            { "AGM158C", new Real { rangeKm = 370f, burnScale = 1.8f, thrustScale = 0.65f } }, // the JASSM-ER's subsonic cruise (427 -> 345 m/s)
+            { "MK82",    new Real { unguided = true } },
+            { "M117",    new Real { unguided = true } },
+            { "MK84",    new Real { unguided = true } },
+        };
+
         static Type T(string n) => Type.GetType(n + ", Assembly-CSharp") ?? throw new Exception("type " + n);
 
         /// <summary>Builds every rack; returns (internal mounts, pylon mounts) in table order.</summary>
@@ -181,6 +206,9 @@ namespace B52Tools
             var munition = MunitionInfo[w.code];
             float scale = MunitionScale[w.code];
             len *= scale; dia *= scale;
+            var model = WeaponModel(w.code);
+            var rackMesh = model.stowed ? model.stowed : model.flight;
+            if (rackMesh) { len = rackMesh.bounds.size.z; dia = BodyDiameter(rackMesh) * 1.1f; log($"  rack {w.code} {(internalBay ? "bay" : "hsab")}x{count}: own model {len:F2} m long, body {dia:F2} m with clearance"); }
             var root = new GameObject(key);
             var positions = internalBay ? BayLayout(count, len, dia, w.family) : PylonLayout(count, len, dia);
             for (int i = 0; i < count; i++)
@@ -192,6 +220,7 @@ namespace B52Tools
                 if (scale != 1f) m.transform.localScale = Vector3.one * scale;
                 var mm = new SerializedObject(m.GetComponent(T("MountedMissile")));
                 mm.FindProperty("info").objectReferenceValue = munition; mm.ApplyModifiedPropertiesWithoutUndo();
+                if (rackMesh) SwapModel(m, rackMesh, WeaponMaterial(w.code), scale);
             }
             if (!internalBay)
             {
@@ -270,7 +299,9 @@ namespace B52Tools
             var (srcInfo, srcPrefab, srcDef) = DonorMunition(unit);
             if (!srcDef) { log($"  ! {w.code}: donor munition missing in {donorRack.name}"); return false; }
             var (len, _) = UnitSize(unit);
-            float scale = w.length > 0f ? w.length / len : 1f;
+            var model = WeaponModel(w.code);
+            // With its own model, the game munition (colliders, effects) is sized to the model's real length
+            float scale = model.flight ? model.flight.bounds.size.z / len : w.length > 0f ? w.length / len : 1f;
             string airframe = Str(srcInfo, "weaponName"), hits = airframe;
 
             // Another warhead (w.warhead): the airframe is srcPrefab, the warhead that family's. A nuclear airframe with a
@@ -312,6 +343,10 @@ namespace B52Tools
                 foreach (var c in go.GetComponents<MonoBehaviour>())
                     if (c && new SerializedObject(c).FindProperty("submunitions") != null)
                     { log($"  {w.code}: removed the {c.GetType().Name} (unitary warhead)"); Object.DestroyImmediate(c); }
+                // Its 12 bomblet meshes sit hidden inside the casing: without the dispenser they are only extra draws
+                var bomblets = go.GetComponentsInChildren<Transform>(true).Where(t => t != go.transform && t.name.StartsWith("submunition")).ToList();
+                foreach (var t in bomblets) if (t) Object.DestroyImmediate(t.gameObject);
+                if (bomblets.Count > 0) log($"  {w.code}: removed {bomblets.Count} bomblet meshes");
             }
             float donorMass = ms.FindProperty("mass").floatValue, donorFin = ms.FindProperty("finArea").floatValue;
             var motors = ms.FindProperty("motors");
@@ -342,6 +377,34 @@ namespace B52Tools
                 }
             }
             ms.FindProperty("mass").floatValue = kg;
+            Reals.TryGetValue(w.code, out var real);
+            if (real != null)
+            {
+                if (real.yieldKt > 0f) ms.FindProperty("blastYield").floatValue = real.yieldKt * 1e6f;
+                // keepBoost: the donor's motor stays as a first stage (with a third of its fuel), and the sustainer below
+                // runs after it on the rest (the game burns motors in order, each until its fuel is gone)
+                int first = 0;
+                if (real.keepBoost && motors.arraySize == 1)
+                {
+                    motors.InsertArrayElementAtIndex(0);
+                    var boost = motors.GetArrayElementAtIndex(0);
+                    float fuel = boost.FindPropertyRelative("fuelMass").floatValue;
+                    boost.FindPropertyRelative("fuelMass").floatValue = fuel / 3f;
+                    motors.GetArrayElementAtIndex(1).FindPropertyRelative("fuelMass").floatValue = fuel * 2f / 3f;
+                    motors.GetArrayElementAtIndex(1).FindPropertyRelative("delayTimer").floatValue = 0f;
+                    first = 1;
+                }
+                for (int i = first; i < motors.arraySize; i++)
+                {
+                    var m = motors.GetArrayElementAtIndex(i);
+                    m.FindPropertyRelative("burnTime").floatValue *= real.burnScale;
+                    m.FindPropertyRelative("thrust").floatValue *= real.thrustScale;
+                    if (real.thrustN > 0f) m.FindPropertyRelative("thrust").floatValue = real.thrustN;
+                    if (real.burnS > 0f) m.FindPropertyRelative("burnTime").floatValue = real.burnS;
+                }
+                // No steering: the seeker still arms and fuzes it, but the missile has no torque to turn toward its aimpoint
+                if (real.unguided) ms.FindProperty("torque").floatValue = 0f;
+            }
             // The warhead lives on the missile prefab (Missile.blastYield / pierceDamage), not the info: the decoys
             // used to keep the ALM-C450's 450 kg one and blew up at their aimpoint.
             if (w.decoy || w.inert)
@@ -352,6 +415,7 @@ namespace B52Tools
             ms.ApplyModifiedPropertiesWithoutUndo();
             float yield = ms.FindProperty("blastYield").floatValue;
             var prefabPath = $"{Dir}/{key}.prefab";
+            if (model.flight) SwapModel(go, model.flight, WeaponMaterial(w.code), scale);
             var prefab = PrefabUtility.SaveAsPrefabAsset(go, prefabPath);
             Object.DestroyImmediate(go);
 
@@ -386,11 +450,13 @@ namespace B52Tools
                 foreach (var f in new[] { "blastDamage", "pierceDamage", "armorTierEffectiveness" }) isx.CopyFromSerializedProperty(dsx.FindProperty(f));
             }
             if (w.decoy) isx.FindProperty("costPerRound").floatValue = 0.3f;
+            if (real != null && real.rangeKm > 0f) isx.FindProperty("targetRequirements").FindPropertyRelative("maxRange").floatValue = real.rangeKm * 1000f;
             isx.FindProperty("weaponPrefab").objectReferenceValue = prefab;
             isx.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(def); EditorUtility.SetDirty(info);
             MunitionInfo[w.code] = info; MunitionScale[w.code] = scale;
-            log($"  munition {key} ({w.name}): {kg} kg (donor {airframe} {donorMass} kg), model {len * scale:F2} m (x{scale:F2}), yield {yield}");
+            log($"  munition {key} ({w.name}): {kg} kg (donor {airframe} {donorMass} kg), model {len * scale:F2} m (x{scale:F2}), yield {yield}" +
+                (model.flight ? $", own model {model.flight.bounds.size.x:F2} x {model.flight.bounds.size.y:F2} x {model.flight.bounds.size.z:F2} m" : ""));
             return true;
         }
 
@@ -643,6 +709,92 @@ namespace B52Tools
             AssetDatabase.CreateAsset(mount, path);
             log($"  tail turret {key}: {TailRounds} rounds at {TailRpm} rpm, +-{TailCone} deg cone, barrels {barrels.vertexCount} vertices");
             return mount;
+        }
+
+        // ---- The weapons' own models (WP8): tools/blender_weapons.py and tools/blender_weapon_imports.py write
+        // WeaponModels/<code>.fbx ("flight" mesh, and "stowed" where the wings fold for carriage) and its texture.
+        const string ModelDir = "Assets/Blueprinter/Mods/B52/WeaponModels";
+        static readonly Dictionary<string, (Mesh flight, Mesh stowed)> modelCache = new Dictionary<string, (Mesh, Mesh)>();
+        static readonly Dictionary<string, Material> weaponMats = new Dictionary<string, Material>();
+
+        static (Mesh flight, Mesh stowed) WeaponModel(string code)
+        {
+            if (modelCache.TryGetValue(code, out var c)) return c;
+            var path = $"{ModelDir}/{code}.fbx";
+            var imp = AssetImporter.GetAtPath(path) as ModelImporter;
+            if (imp == null) return modelCache[code] = (null, null);
+            if (!imp.bakeAxisConversion || imp.materialImportMode != ModelImporterMaterialImportMode.None || imp.importAnimation || !imp.isReadable)
+            {
+                imp.isReadable = true;                                   // BodyDiameter reads the vertices
+                imp.useFileScale = true; imp.globalScale = 1f; imp.bakeAxisConversion = true;
+                imp.materialImportMode = ModelImporterMaterialImportMode.None; imp.importAnimation = false;
+                imp.animationType = ModelImporterAnimationType.None; imp.importNormals = ModelImporterNormals.Import;
+                imp.SaveAndReimport();
+            }
+            var meshes = AssetDatabase.LoadAllAssetsAtPath(path).OfType<Mesh>().ToList();
+            Mesh M(string n) => meshes.FirstOrDefault(m => m.name == n || m.name.StartsWith(n));
+            return modelCache[code] = (M("flight") ?? meshes.FirstOrDefault(), M("stowed"));
+        }
+
+        /// <summary>The body's diameter over the middle 60% of its length (a plain cylinder has vertices only at its
+        /// ends, which the middle third can miss), so tail fins and
+        /// strakes don't count (racks pack bodies; real fins sit between their neighbours).</summary>
+        static float BodyDiameter(Mesh mesh)
+        {
+            // radius from the axis of every vertex over the middle 60%; the 90th percentile, so the few vertices of
+            // suspension lugs and strakes (tools/blender_weapons.py) don't count as body
+            var b = mesh.bounds;
+            var r = mesh.vertices.Where(v => Mathf.Abs(v.z - b.center.z) < b.size.z * 0.3f)
+                                 .Select(v => new Vector2(v.x - b.center.x, v.y - b.center.y).magnitude).OrderBy(x => x).ToList();
+            return r.Count > 8 ? 2f * r[(int)(r.Count * 0.9f)] : Mathf.Max(b.size.x, b.size.y);
+        }
+
+        /// <summary>The game's skin shader with the weapon's texture (its own, or the shared palette).</summary>
+        static Material WeaponMaterial(string code)
+        {
+            var tex = new[] { "png", "jpeg", "jpg" }.Select(e => $"{ModelDir}/{code}_tex.{e}").FirstOrDefault(p => System.IO.File.Exists(p))
+                      ?? $"{ModelDir}/weapon_palette.png";
+            if (weaponMats.TryGetValue(tex, out var have) && have) return have;
+            var ti = (TextureImporter)AssetImporter.GetAtPath(tex);
+            bool palette = tex.EndsWith(".png") && new System.IO.FileInfo(tex).Length < 4096;   // a colour atlas: crisp cells
+            if (ti != null && palette && (ti.filterMode != FilterMode.Point || ti.mipmapEnabled))
+            { ti.filterMode = FilterMode.Point; ti.mipmapEnabled = false; ti.SaveAndReimport(); }
+            var mat = PaintMaterial("B52_Weapon_" + System.IO.Path.GetFileNameWithoutExtension(tex), "weapon",   // one set of filler maps for all
+                                    Color.white, new Color(0.25f, 0.25f, 0.25f, 0.42f));
+            var col = AssetDatabase.LoadAssetAtPath<Texture2D>(tex);
+            mat.SetTexture("_Basecolor", col); mat.SetTexture("_Livery", col); mat.SetTexture("_BasecolorDmg", col);
+            EditorUtility.SetDirty(mat);
+            return weaponMats[tex] = mat;
+        }
+
+        /// <summary>Hide the game munition's own meshes on <paramref name="root"/> and put the weapon's model where they
+        /// were (its middle on theirs), at real size whatever <paramref name="scale"/> the munition was given.</summary>
+        static void SwapModel(GameObject root, Mesh mesh, Material mat, float scale)
+        {
+            var rs = root.GetComponentsInChildren<Renderer>(true).Where(r => r is MeshRenderer || r is SkinnedMeshRenderer).ToList();
+            Vector3 centre = Vector3.zero;
+            if (rs.Count > 0)
+            {
+                var b = new Bounds(root.transform.InverseTransformPoint(rs[0].bounds.center), Vector3.zero);
+                foreach (var r in rs)
+                {
+                    var wb = r.bounds;
+                    for (int i = 0; i < 8; i++)
+                        b.Encapsulate(root.transform.InverseTransformPoint(wb.center + Vector3.Scale(wb.extents, new Vector3((i & 1) * 2 - 1, (i & 2) - 1, (i & 4) / 2 - 1))));
+                    r.enabled = false;
+                }
+                centre = b.center;
+            }
+            var child = new GameObject("B52_model");
+            child.transform.SetParent(root.transform, false);
+            // The models' noses are at Blender's +Y, which Unity's FBX import puts at -Z whatever the export's axis
+            // settings (seen in game: tests/ingame/b52_munition_fit.txt): turned round to face +Z, the munition's forward
+            var turn = Quaternion.Euler(0f, 180f, 0f);
+            child.transform.localRotation = turn;
+            child.transform.localScale = Vector3.one / scale;
+            child.transform.localPosition = centre - turn * mesh.bounds.center / scale;
+            child.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var mr = child.AddComponent<MeshRenderer>(); mr.sharedMaterial = mat;
         }
 
         static Material rackMat;

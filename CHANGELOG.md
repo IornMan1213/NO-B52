@@ -4,6 +4,19 @@ Player-facing changes in each release.
 
 ## Unreleased
 
+- **Every weapon has its own model, at its real size.** They used the game's munitions, resized. Five are free
+  community models from Sketchfab (GBU-31, GBU-12, AGM-86 ALCM/CALCM, AGM-154 JSOW, AGM-158 JASSM/JASSM-ER/LRASM;
+  credited in the README); the rest are the mod's own, built to the published dimensions: smooth-shaded bodies with
+  crisp fins, nose fuzes, suspension lugs, seams and their paint bands (the B53 a 1.27 m drum, the Mk 56 and Mk 65
+  mines with their parachute packs, the B61 with its spin-rocket band).
+  Missiles whose wings fold for carriage hang with them folded and fly with them out. Racks are spaced by each
+  weapon's real body, and every bay load still fits inside the bay.
+- **Real weapon numbers.** Nuclear yields are the real warheads' (B61 340 kt, B83 1.2 Mt, B53 9 Mt, the cruise missiles
+  150 kt, SRAM 200 kt; they were the game's 1.5 kt to 250 kt). JASSM reaches 370 km and JASSM-ER 925 km (they flew the
+  same), LRASM cruises subsonic to 370 km instead of at Mach 1.25, and the AGM-142 has a sustainer motor for its real
+  80 km (it ran out of thrust after 3.5 s). The Mk 82, M117 and Mk 84 are unguided: they fall where they're dropped.
+- **No more hole in the wingtips.** The very end of each wingtip was open over its rear part, so from outboard you
+  looked into the hollow wing. It is closed with skin.
 - **Every B-52 weapon is its own munition.** Each was the game's closest munition under the B-52's rack name, and the
   game showed and weighed it as that: a load of Mk 82s read "PAB-250 x51" in the weapon list and on the HUD, and
   every weapon weighed what the game's one does. Now each has its real name, a short description (saying which game
@@ -13,6 +26,13 @@ Player-facing changes in each release.
 - **Rack names keep "(rotary)" and "(HSAB)"** in the loadout menu, and the tail turret's name keeps its round count.
 - **MALD and MALD-J no longer explode.** They still carried the 450 kg warhead of the cruise missile they were made
   from, and blew up at their aimpoint. They now have no warhead, as the real decoys don't.
+- **Decoys fired without a target keep flying.** The game blows up a cruise missile that has no target 10 s after
+  launch, so a MALD or MALD-J fired into the defences (how the real ones are used) only lasted 10 s. They now fly on
+  toward where they were aimed until their fuel runs out; they can still be shot down. Tested against a live SAM: two
+  MALD-Js flew past 100 s and kept its radar and a radar truck jammed the whole way.
+- **AI B-52s don't hold their weapons off a target a decoy is flying at.** The game counts every missile aimed at a
+  unit as an attack on it, and the AI stops attacking once it thinks enough are on the way; a MALD counted as a
+  cruise missile, so the bombers' real weapons skipped the SAM site it was sent at. Decoys no longer count.
 - **CALCM is conventional, on the ALCM's airframe.** It used the game's shorter conventional cruise missile; it now
   has the 6.3 m ALCM's airframe with the conventional warhead.
 - **SRAM, AGM-142 and JSOW are their real size.** The SRAM used the game's 6.9 m ballistic missile; it is now 4.83 m.
@@ -41,6 +61,8 @@ Player-facing changes in each release.
   brake straight down the runway to taxi speed before turning off. When an approach can't be saved (too high, not
   lined up in time, past the runway, or slow and sinking) they go around and try again. Not every approach ends in a
   landing yet.
+  Since 22 Nov they hold the glide path more steadily (it no longer swings 10-20 m/s up and down on final) and
+  landed and taxied in on three test flights out of three, touching down at under 1 m/s.
 - **Working caution and warning lights.** The row of lamps under the glareshield was painted on, all lit. Each lamp is
   now dark until its condition trips: fire, engine out, either wing's hydraulics, gear down, gear unsafe, low fuel,
   fuel leak, chute, speedbrake, bay doors open, crosswind crab set, all engines running, low altitude with the gear

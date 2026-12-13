@@ -1,4 +1,4 @@
-# B-52J release audit: what is left (updated 2026-11-20, evening)
+# B-52J release audit: what is left (updated 2026-12-13)
 
 The interactive version, where you tick what to do, is the **B-52J Release Planner** page:
 https://claude.ai/artifact/6Tvz9Zd9JiRK3ZfRneArKW . Item IDs here match the page.
@@ -12,12 +12,18 @@ Priority: ✕ release blocker · — fix before 1.0 · / polish for 1.0 · ○ a
 Status: where the item stands now. Evidence: code = confirmed in the source, renders = seen in renders, model scan =
 measured from B52.fbx, in-game check = needs a flight to confirm, idea = new work.
 
-**29 items left:** no blockers, 5 before 1.0, 11 polish, 13 later. Recommended for 1.0: 8 items, about 18 h.
+**27 items left:** no blockers, 4 before 1.0, 10 polish, 13 later. Recommended for 1.0: 6 items, about 13 h.
+
+**FP9 done (13 Dec):** the flapped airfoil and flap-linked stabiliser trim (20 Nov) gave the B-52 its flare. Measured in
+game (tests/ingame/b52_flare_*.txt): a player-style flare from 15 m touched down at 0.59 m/s (155 kt approach, 143 kt
+at touchdown) and 0.78 m/s (145 kt approach, 133 kt), with at most 2-4 deg of nose-up and 40-60% of the stick; full
+nose-up stick took a 4 m/s sink off in 1.9 s with the nose 9.6 deg up (it was 2-3 deg and 8 m/s sink before). On
+the glide path the B-52 needs about a quarter of nose-up stick to hold 1 g at 155 kt.
 
 ## Road to 1.0
 
-1. Pitch authority on approach (FP9), then the AI landing (MP1): the AI now flies the approach well but has no elevator left to flare.
-2. Two questions for you: FP9 (how the B-52 flares for you) and EX24 (USAF markings on the side liveries).
+1. The AI landing (MP1): the flare now has authority (FP9 done); confirm the AI lands and stops in a fresh run.
+2. EX24 is done: the Boscali and Primeva liveries carry no USAF markings (tools/make_liveries.py; say if you want them back).
 3. The wing cut-end hairline (EX20).
 4. List on NOMNOM (BR6) and publish 1.0.0 as the latest release (BR7), last, as you asked.
 
@@ -40,7 +46,6 @@ measured from B52.fbx, in-game check = needs a flight to confirm, idea = new wor
 | ID | Priority | | Item | Status | Effort | Evidence | Where |
 |---|---|---|---|---|---|---|---|
 | FP2 | — Before 1.0 | ★ | **Tune the autopilot for a 200 t bomber**. The autopilot gains came from the much lighter FastBomber. Fly altitude and heading hold at light and heavy weights, and damp any porpoising by tuning AutopilotPlane in the builder. *Now:* AI pitch gains as the stock heavy aircraft's; fly-by-wire corner speed lowered to 135 m/s (pitch authority at approach speed about doubled). The rest is MP1 and FP9. | Partly done | 2 h | in-game check |  |
-| FP9 | — Before 1.0 | ★ | **Question: can you hold the nose up on a slow approach?**. In the AI tests, at 82 m/s with gear and flaps down, full nose-up stick only got the B-52 to 2-3 deg nose up while it sank 8 m/s. The fly-by-wire's angle-of-attack limit (10 deg) isn't what stops it, so it looks like elevator authority at low speed. Tell me how landings feel when you fly them: if flaring and holding the nose up is hard, I'll measure elevator authority and the trim at approach speed and fix it for players and the AI alike. *Now:* Measured in the AI landing tests: on final at 82-90 m/s with gear and flaps down, the fly-by-wire's elevator output sits at its -1 limit (full up) the whole approach, yet the nose stays at 2-3 deg and it can't flare (touchdown at 7 m/s sink). The offline trim model (tools/trim_check.py) says the approach needs only 6 deg of the 20 deg elevator, so something in game takes away pitch authority at low speed. Next: an in-game readout of elevator and stabiliser angle and angle of attack on approach, then fix it (more stabiliser trim, elevator effectiveness or CG). Question for you: do you find the B-52 hard to flare when you land it? | Needs you | 4 h | in-game check |  |
 | FP4 | / Polish |  | **Engine-out handling**. Losing a pod should yaw the aircraft and need rudder. Shoot off one pod in a test and check thrust asymmetry, rudder authority and fly-by-wire yaw damping. | Not started | 3 h | in-game check |  |
 | FP6 | ○ Later |  | **Visible wing flex**. B-52 wingtips droop on the ground and rise in flight; the rigid airframe shows none of it. Move each wing section's visible mesh onto a child node in the builder; the plugin bends them a few degrees by g-load and fuel weight. Physics stays rigid. | Not started | 1.5 d | idea |  |
 
@@ -50,7 +55,6 @@ measured from B52.fbx, in-game check = needs a flight to confirm, idea = new wor
 |---|---|---|---|---|---|---|---|
 | EX20 | / Polish | ★ | **Spoiler leftovers up close**. A thin dark line along one outboard panel on the left wing, a stepped edge behind the panels from the source model's slots (the black lattice with the flaps down), and a white speck on the right wing. *Now:* Fixed 20 Nov: the gap in the top skin at the outer flaps' front edge (and on the elevators). Still there: a fore-and-aft hairline at grazing angles where two wing parts meet (the source model's wing parts are open shells, and the cut ends meet with a crack you can see through), a white speck, and the toothed slot row (source geometry). Next: cap the parts' cut ends. | Partly done | 3 h | in-game check | `tools/blender_prep.py (spoilers)` |
 | EX21 | / Polish | ★ | **Effects and values still from the donor**. Wingtip vortex trails, contact sparks, the transonic vapour cone and two fly-by-wire values are still the donor bomber's. Look at each in game and size it for the B-52, or note why the donor's is fine. *Now:* The two fly-by-wire donor values are reviewed and kept on purpose (recorded in the donor audit). The vapour effect's settings are already the B-52's. Left: the wingtip vortex and contact-spark particle visuals, which need a look in game. | Partly done | 1 h | in-game check |  |
-| EX24 | / Polish | ★ | **Question: USAF markings on the side liveries?**. The Boscali and Primeva liveries keep the base skin's markings: the LA tail code, serial and the US insignia. Tell me whether to remove them on those two (plain tails), or to keep them. | Not started | 1 h | renders |  |
 | EX10 | / Polish |  | **Smoother outline**. The airframe is about 17k triangles, and the nose and engine pods look faceted up close. Add supporting edge loops or subdivide the nose, pods and fuselage sections in blender_prep (target about 35k). | Not started | 1 d | model scan |  |
 | EX12 | / Polish |  | **Contrails from all eight engines**. Check the game's contrail effect follows the cloned nozzles, and add it if not. | Not started | 3 h | in-game check |  |
 | EX14 | ○ Later |  | **Small exterior details**. Antennas, pitot tubes, refuelling receptacle markings. | Not started | 1 d | idea |  |

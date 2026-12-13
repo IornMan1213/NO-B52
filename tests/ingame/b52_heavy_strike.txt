@@ -1,0 +1,26 @@
+say START B-52J heavy strike: takeoff with 16 CALCMs (31 t of missiles), then GBU-31s followed to the ground
+include spawn.txt B52J
+expectac B52J
+b52check
+loadout bay B52_AGM86C_bayx8
+loadout pylon B52_AGM86C_hsabx4
+fuel 0.89
+wait 2
+mass
+runway
+wait 3
+mass
+takeoff 1.0 315 0.6
+wait 60
+setgear false
+wait 40
+state
+mass
+# The bay swapped for GBU-31s. mwatch follows each one to the end: one 2,000 lb bomb each, no submunitions released
+loadout bay B52_GBU31_bayx8
+wait 2
+mwatch 150
+salvo 0 2 0.5
+wait 150
+state
+say END

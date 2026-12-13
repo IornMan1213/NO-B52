@@ -74,6 +74,20 @@ bash tests/ingame/run.sh tests/ingame/b52_flight.txt
   <seconds>` follows each released weapon (munition, mass, speed, height) and `mass` shows the aircraft getting lighter.
 - `b52_munition_fit.txt`: `bayfit` for every bay rack, then the resized JSOW and AGM-142 and the MALD-J on the wing
   pylons, with ground clearance and shots (`BepInEx/b52_fit_*.png`), and the GBU-54 x15 in the open bay.
+- `b52_heavy_strike.txt`: a takeoff with 16 CALCMs (8 in the bay, 4 on each pylon: 31 t of missiles) and 89% fuel,
+  then the bay swapped for GBU-31s, released and followed (`mwatch 150`) until they hit: one bomb each, no
+  submunitions. `b52check` there also checks the decoys don't count as attacks for the AI.
+- `b52_weapon_numbers.txt`: the real weapon numbers. `b52check` logs each missile's top speed, burn time, powered
+  range and AI launch range ("flight" lines); then an AGM-142 (boost, then sustainer), an LRASM, two unguided Mk 84s
+  and a 9 Mt B53 are released and followed with `mwatch`.
+- `b52_decoys.txt`: MALD-Js against a live enemy SAM. `spawnground <vehicle> <m> <deg>` puts an enemy vehicle on the
+  ground ahead (no arguments: lists the vehicles with a radar), and `jamwatch <seconds>` logs every jamming of an
+  enemy unit and passes if a MALD-J jammed a radar.
+- `b52_munition_fit.txt` also photographs the weapons' own models: the ALCM rotary, JASSMs on the pylons, B53s,
+  Mk 82s and GBU-31s (`BepInEx/b52_fit_*.png`).
+- `b52_ai.txt`: an AI B-52 from the heavy hangar: takeoff, pattern, approach and landing, with the approach log on
+  (`cfgset ...|Debug|LogAiApproach|true`). `trackai` passes if it climbed out, and if it touched down, that it did so
+  gently (under 3 m/s) and taxied in (its crew then parks it and gets out, which the game counts as disabled).
 - `spawn.txt`: the menu clicks from the main menu to sitting in the aircraft (`include spawn.txt <aircraft>`). Boscali is the left-hand side on the join screen (`joinside left`): DarkSkies FactionGate can rename it.
 
 Driver commands are listed at the top of each `case` in `NODevDriver/Driver.cs`; `b52check` is in `B52Check.cs`.
@@ -84,6 +98,14 @@ Driver commands are listed at the top of each `case` in `NODevDriver/Driver.cs`;
   each fire light until that engine burns) and that a break leaves torn structure on both pieces.
 - Every ejection is logged with the game code that started it (`ejection started on ...`), to tell the AI's own
   bail-out decisions from the B-52's.
+
+- `b52_flare_player_287.txt`, `b52_flare_player_269.txt`, `b52_flare_fullaft_287.txt`: the landing flare (FP9).
+  `land <km/h> <m> <player|fullaft> [flare m]` moves the B-52 from the runway onto a 3 deg final that far out, gear and
+  flaps down, flies the path with a pitch-attitude hold (its integral logs as `trim`: the stick the B-52 needs to hold
+  1 g there) and speed on the throttle, then flares from 15 m at idle. `player` pulls for a sink easing to 0.7 m/s and
+  passes on touchdown under 1.8 m/s; `fullaft` holds full nose-up stick until the sink is gone and passes if that
+  takes 3 s or less with the nose 6 deg up. One landing per game: run each with `QUIT=1`. 13 Dec: 0.59 m/s at 143 kt
+  (155 kt approach), 0.78 m/s at 133 kt (145 kt approach), full pull: sink gone in 1.9 s, nose 9.6 deg up.
 
 Long unattended runs: `LAUNCH=proton bash tests/ingame/run.sh ...` starts the game straight through Proton beside the
 Steam client instead of through it. Each launch through the Steam client leaves it holding about a dozen more X server

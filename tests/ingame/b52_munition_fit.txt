@@ -21,4 +21,19 @@ loadout bay B52_GBU54_bayx15
 bayopen 20
 wait 6
 camat bayMount 0 -4 -3 60 b52_fit_gbu54_bay.png
+# The weapons' own models (WP8): the ALCM's rotary, JASSMs on the pylons, B53s and Mk 82s, GBU-31s
+loadout bay B52_AGM86B_bayx8
+loadout pylon B52_AGM158A_hsabx6
+wait 3
+camat bayMount 0 -4 -3 60 b52_fit_alcm_bay.png
+camat pylonMount_L -3 -2.5 4 50 b52_fit_jassm_L.png
+camat pylonMount_L 4 -1 -1 55 b52_fit_jassm_L_side.png
+loadout bay B52_B53_bayx2
+loadout pylon B52_MK82_hsabx12
+wait 3
+camat bayMount 0 -4 -3 60 b52_fit_b53_bay.png
+camat pylonMount_L -3 -2.5 4 50 b52_fit_mk82_L.png
+loadout bay B52_GBU31_bayx8
+wait 3
+camat bayMount 0 -4 -3 60 b52_fit_gbu31_bay.png
 say END

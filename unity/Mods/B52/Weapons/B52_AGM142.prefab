@@ -2429,6 +2429,89 @@ ParticleSystemRenderer:
   m_MeshWeighting2: 1
   m_MeshWeighting3: 1
   m_MaskInteraction: 0
+--- !u!1 &4739198015201366867
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2796128818957783049}
+  - component: {fileID: 4684087280900583720}
+  - component: {fileID: 4847622560099647793}
+  m_Layer: 0
+  m_Name: B52_model
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &2796128818957783049
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4739198015201366867}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 1, z: 0, w: -0.00000004371139}
+  m_LocalPosition: {x: 0.00000023842082, y: 0.00000028312206, z: 0.068426825}
+  m_LocalScale: {x: 0.5126201, y: 0.5126201, z: 0.5126201}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 470171146647890255}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!33 &4684087280900583720
+MeshFilter:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4739198015201366867}
+  m_Mesh: {fileID: 5125382775336585113, guid: 5c5312c140210566ea7e2eb6d77e6086, type: 3}
+--- !u!23 &4847622560099647793
+MeshRenderer:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4739198015201366867}
+  m_Enabled: 1
+  m_CastShadows: 1
+  m_ReceiveShadows: 1
+  m_DynamicOccludee: 1
+  m_StaticShadowCaster: 0
+  m_MotionVectors: 1
+  m_LightProbeUsage: 1
+  m_ReflectionProbeUsage: 1
+  m_RayTracingMode: 2
+  m_RayTraceProcedural: 0
+  m_RenderingLayerMask: 1
+  m_RendererPriority: 0
+  m_Materials:
+  - {fileID: 2100000, guid: 7eaa916cf5cd2d869b9a8e2fda872615, type: 2}
+  m_StaticBatchInfo:
+    firstSubMesh: 0
+    subMeshCount: 0
+  m_StaticBatchRoot: {fileID: 0}
+  m_ProbeAnchor: {fileID: 0}
+  m_LightProbeVolumeOverride: {fileID: 0}
+  m_ScaleInLightmap: 1
+  m_ReceiveGI: 1
+  m_PreserveUVs: 0
+  m_IgnoreNormalsForChartDetection: 0
+  m_ImportantGI: 0
+  m_StitchLightmapSeams: 1
+  m_SelectedEditorRenderState: 3
+  m_MinimumChartSize: 4
+  m_AutoUVMaxDistance: 0.5
+  m_AutoUVMaxAngle: 89
+  m_LightmapParameters: {fileID: 0}
+  m_SortingLayerID: 0
+  m_SortingLayer: 0
+  m_SortingOrder: 0
+  m_AdditionalVertexStreams: {fileID: 0}
 --- !u!1 &5327016761461562183
 GameObject:
   m_ObjectHideFlags: 0
@@ -2464,12 +2547,13 @@ Transform:
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1.9507221, y: 1.9507221, z: 1.9507221}
+  m_LocalScale: {x: 1.9507624, y: 1.9507624, z: 1.9507624}
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 7067186609822867134}
   - {fileID: 8382640234643836557}
   - {fileID: 5500611386964294449}
+  - {fileID: 2796128818957783049}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: -0, z: -0}
 --- !u!33 &1168556345162975087
@@ -2487,7 +2571,7 @@ MeshRenderer:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 5327016761461562183}
-  m_Enabled: 1
+  m_Enabled: 0
   m_CastShadows: 1
   m_ReceiveShadows: 1
   m_DynamicOccludee: 1
@@ -2683,7 +2767,27 @@ MonoBehaviour:
     thrustVectoring: 0
     thrust: 119680
     burnTime: 3.5
-    fuelMass: 544
+    fuelMass: 181.33333
+    topSpeed: 299792450
+    IR_intensity: 1
+    particleSystems:
+    - {fileID: 4873305356482687845}
+    - {fileID: 3361662980691396234}
+    - {fileID: 1330068700077582476}
+    trailEmitters:
+    - {fileID: 3674297345054678572}
+    audioSources:
+    - {fileID: 8576986933030816873}
+    startupSource: {fileID: 0}
+    lights:
+    - {fileID: 1041747965732196530}
+    destructEffects: []
+  - activated: 0
+    delayTimer: 0
+    thrustVectoring: 0
+    thrust: 2900
+    burnTime: 270
+    fuelMass: 362.66666
     topSpeed: 299792450
     IR_intensity: 1
     particleSystems:

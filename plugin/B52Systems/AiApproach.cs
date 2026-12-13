@@ -258,6 +258,10 @@ namespace B52Systems
         // slowly and overbanked, and pulling in a steep bank only tightened a spiral dive (full nose-up stick at 38 m/s
         // sink, into the ground 7 km out). Heavy bombers fly the pattern at 30 deg at most.
         private const float MaxBank = 30f;
+        // How far ahead the height error is taken (s): from the final turn on, the glide path's height error is the one
+        // Lead seconds on. Taken as it stood, a 200 t bomber's late answer to each correction swung the climb rate
+        // -24..+9 m/s in the final turn and -14..+3 on final; looking ahead, -18..+2 and -11..+2 (22 Nov).
+        private const float Lead = 5f;
         private const float MaxAimTurn = 30f, TurnGain = 3f;   // 15 turned it 1.4 deg/s: 70 deg off when lined up "on final", it overshot 2 km
         // deg toward the centreline per metre off it. 0.03 swung it through the centreline at 40 deg and 700 m past it: the
         // track follows the aim some 12 s late, and an intercept that doesn't overshoot wants gain x speed x lag under 1/4.
@@ -269,21 +273,54 @@ namespace B52Systems
             Mathf.Min(off <= NearBand ? off * NearPerMetre : NearBand * NearPerMetre + (off - NearBand) * InterceptPerMetre, MaxIntercept);
         internal static float LastGamma, LastTurn;      // the last aim, for the debug log
 
+        /// <summary>The aim at most MaxAimTurn off the current track (TurnGain times the angle to the wanted course), and
+        /// lowered in a bank by what AutoAim would read as above the nose. See the notes inside.</summary>
+        private static void LimitTurn(Aircraft ac, ref Vector3 course, ref float gamma)
+        {
+            // At most MaxAimTurn off the current track. The game's AI banks toward its aim point and, in a bank, pulls up
+            // toward it too; further off than this it asks for more bank than MaxBank, the bank is held at the limit,
+            // and the pull it meant for the turn goes into a climb: the B-52 ballooned at up to 26 m/s while lined up,
+            // and arrived 300-400 m above the glide path. Within the cap it turns at a steady bank instead. (A 4 deg cap held
+            // the bank to 8 deg: lined up too slowly, it crossed the runway at 45 deg, 21 Nov.)
+            Vector3 track = ac.rb.velocity; track.y = 0f;
+            if (track.sqrMagnitude > 100f)
+            {
+                track.Normalize();
+                // aimed twice as far off the track as the course: a degree or two off gave the AI no bank at all, and the
+                // B-52 sat 100 m off the centreline from 4 km to 1 km out (21 Nov)
+                LastTurn = Vector3.SignedAngle(track, course, Vector3.up);
+                float turn = Mathf.Clamp(TurnGain * LastTurn, -MaxAimTurn, MaxAimTurn);
+                course = Quaternion.AngleAxis(turn, Vector3.up) * track;
+                // In a bank, AutoAim reads an aim point off to the side partly as above the nose and pulls for it: with the
+                // aim 15 deg off, it held the stick back and came down at 4 deg against the 6.5 it was aiming for, too
+                // high to land (21 Nov). The aim point goes that much lower, so only the glide path sets the pull.
+                float bank = Vector3.Angle(Vector3.up, ac.transform.up);
+                gamma -= Mathf.Abs(turn) * Mathf.Sin(Mathf.Min(bank, 90f) * Mathf.Deg2Rad);
+            }
+        }
+
         private static void Prefix(AutopilotPlane __instance, ref GlobalPosition destination, ref bool aimVelocity, ref float bankAllowed)
         {
             var ac = AiApproach.Approaching;
             if (ac == null || __instance.aircraft != ac) return;
             bankAllowed = Mathf.Min(bankAllowed, MaxBank);
-            // In the pattern, the game's own aim. In the final turn too it ballooned: with the bank held to MaxBank the
-            // pull it meant for the turn went into a climb, +34 m/s to 1000 m, and it reached the approach 580 m high
-            // (21 Nov). So from the final turn on, the flight path is aimed here: the game's turn, the glide path's height.
-            if (!AiApproach.OnFinal && !AiApproach.FinalTurn) return;
-            aimVelocity = true;                                    // the flight path, not the nose
             var here = ac.GlobalPosition();
+            float vy = ac.rb != null ? ac.rb.velocity.y : 0f;
+            // In the pattern, the game's own aim. (Holding the pattern's height here with the same look-ahead, and its turns
+            // to MaxAimTurn, didn't calm it: the climb still swung +-30 m/s in the pattern's 40 deg turns, and with the
+            // turn limit it banked to 68 deg, 22 Nov.)
+            if (!AiApproach.OnFinal && !AiApproach.FinalTurn) return;
+            // In the final turn the game's own aim ballooned too: with the bank held to MaxBank the pull it meant for the
+            // turn went into a climb, +34 m/s to 1000 m, and it reached the approach 580 m high (21 Nov). So from the final
+            // turn on, the flight path is aimed here: the game's turn, the glide path's height.
+            aimVelocity = true;                                    // the flight path, not the nose
             Vector3 toTd = AiApproach.Touchdown - here;
             float d = new Vector2(toTd.x, toTd.z).magnitude;
             float h = -toTd.y;                                     // height above the touchdown point
-            float err = h - d * Mathf.Tan(Glide * Mathf.Deg2Rad);  // + : above the path
+            // + : above the path, Lead seconds from now (height and distance both moved on), for the same damping
+            float dAhead = Mathf.Max(d - ac.speed * Lead, 0f);
+            float err = (ac.radarAlt < FlareHeight * 3f) ? h - d * Mathf.Tan(Glide * Mathf.Deg2Rad)
+                                                          : h + vy * Lead - dAhead * Mathf.Tan(Glide * Mathf.Deg2Rad);
             if (d < HandBack) err = Mathf.Min(err, 0f);            // short final: no steepening to catch the path
             // above the path: down at up to 5 deg, back onto it; below it: level off quickly (60 m low = level flight)
             // well above the path (over 60 m) it may come down at up to 6.5 deg, with the speedbrake (AiApproach lets it
@@ -311,26 +348,7 @@ namespace B52Systems
             }
             if (course.sqrMagnitude < 1e-4f) return;
             course.Normalize();
-            // At most MaxAimTurn off the current track. The game's AI banks toward its aim point and, in a bank, pulls up
-            // toward it too; further off than this it asks for more bank than MaxBank, the bank is held at the limit,
-            // and the pull it meant for the turn goes into a climb: the B-52 ballooned at up to 26 m/s while lined up,
-            // and arrived 300-400 m above the glide path. Within the cap it turns at a steady bank instead. (A 4 deg cap held
-            // the bank to 8 deg: lined up too slowly, it crossed the runway at 45 deg, 21 Nov.)
-            Vector3 track = ac.rb.velocity; track.y = 0f;
-            if (track.sqrMagnitude > 100f)
-            {
-                track.Normalize();
-                // aimed twice as far off the track as the course: a degree or two off gave the AI no bank at all, and the
-                // B-52 sat 100 m off the centreline from 4 km to 1 km out (21 Nov)
-                LastTurn = Vector3.SignedAngle(track, course, Vector3.up);
-                float turn = Mathf.Clamp(TurnGain * LastTurn, -MaxAimTurn, MaxAimTurn);
-                course = Quaternion.AngleAxis(turn, Vector3.up) * track;
-                // In a bank, AutoAim reads an aim point off to the side partly as above the nose and pulls for it: with the
-                // aim 15 deg off, it held the stick back and came down at 4 deg against the 6.5 it was aiming for, too
-                // high to land (21 Nov). The aim point goes that much lower, so only the glide path sets the pull.
-                float bank = Vector3.Angle(Vector3.up, ac.transform.up);
-                gamma -= Mathf.Abs(turn) * Mathf.Sin(Mathf.Min(bank, 90f) * Mathf.Deg2Rad);
-            }
+            LimitTurn(ac, ref course, ref gamma);
             LastGamma = gamma;
             destination = here + (course + Vector3.up * Mathf.Tan(gamma * Mathf.Deg2Rad)) * 1000f;
         }

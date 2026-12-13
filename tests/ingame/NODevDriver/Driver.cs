@@ -972,7 +972,9 @@ namespace NODevDriverB52
                         var b = new Bounds(); bool any = false;
                         foreach (var mf in root.GetComponentsInChildren<MeshFilter>(true))
                         {
-                            if (mf.sharedMesh == null) continue; var mb = mf.sharedMesh.bounds;
+                            if (mf.sharedMesh == null) continue;
+                            var mr = mf.GetComponent<MeshRenderer>(); if (mr != null && !mr.enabled) continue;   // hidden (a munition's game mesh under its own model)
+                            var mb = mf.sharedMesh.bounds;
                             for (int c = 0; c < 8; c++)
                             {
                                 var p = frame.InverseTransformPoint(mf.transform.TransformPoint(mb.center + Vector3.Scale(mb.extents, new Vector3((c & 1) == 0 ? -1 : 1, (c & 2) == 0 ? -1 : 1, (c & 4) == 0 ? -1 : 1))));
@@ -1265,6 +1267,12 @@ namespace NODevDriverB52
                 case "spawnhostile":   // spawnhostile <jsonKey> <m> <bearing deg, 180 astern> [m/s] [loadout index]: an AI aircraft of the other side (TailGun.cs)
                     TailGun.SpawnHostile(arg, Logger);
                     break;
+                case "spawnground":   // spawnground <vehicle jsonKey> <m> <bearing deg>: an enemy vehicle on the ground there, holding position; no key lists those with a radar (TailGun.cs)
+                    TailGun.SpawnGround(arg, Logger);
+                    break;
+                case "jamwatch":   // jamwatch <seconds>: every jamming of an enemy unit in that time (who jammed whom, how hard); passes if a MALD-J jammed a radar
+                    StartCoroutine(JamWatch(float.Parse(arg, System.Globalization.CultureInfo.InvariantCulture)));
+                    break;
                 case "tailgun":   // tailgun [on|off]: the player's tail turret, its station and aim (TailGun.cs)
                     TailGun.Report(arg, Logger, Test);
                     break;
@@ -1463,6 +1471,15 @@ namespace NODevDriverB52
                     StartCoroutine(TaxiOut(ac, F(0), F(1), a.Length > 2 ? F(2) : 120f));
                     break;
                 }
+                case "land":   // land <approach km/h> <distance m> [player|fullaft] [flare height m]: from the runway (after "runway"), out onto a 3 deg final that far back with gear and flaps down, the glide path flown by a simple pitch, speed and wings-level hold, then the flare: "player" pulls for a gentle sink, "fullaft" holds full nose-up stick (pitch authority). Logs the flare and the touchdown sink, then idle, brakes and the chute.
+                {
+                    var hud = SceneSingleton<CombatHUD>.i; var ac = hud != null ? hud.aircraft : null;
+                    if (ac == null) { Logger.LogWarning("  no aircraft"); break; }
+                    var a = arg.Split(' ');
+                    float F(int i) => float.Parse(a[i], System.Globalization.CultureInfo.InvariantCulture);
+                    StartCoroutine(Land(ac, F(0), F(1), a.Length > 2 ? a[2] : "player", a.Length > 3 ? F(3) : 15f));
+                    break;
+                }
                 case "rollout":   // rollout <km/h>: on the runway, roll at that speed, then idle and full brakes; logs the stopping distance
                 {
                     var hud = SceneSingleton<CombatHUD>.i; var ac = hud != null ? hud.aircraft : null;
@@ -1508,6 +1525,40 @@ namespace NODevDriverB52
             GameObject.Find("MiG29_brake_chute") != null
             || FindObjectsOfType<MeshRenderer>().Any(r => r.name == "B52_DragChute" && r.GetComponents<MonoBehaviour>().All(m => m.GetType().Name != "ChuteDrop"));
 
+        System.Collections.IEnumerator JamWatch(float seconds)
+        {
+            var me = FindObjectsOfType<Aircraft>().FirstOrDefault(a => a.Player != null);
+            var hooked = new System.Collections.Generic.List<(Unit u, System.Action<Unit.JamEventArgs> h)>();
+            var hits = new System.Collections.Generic.Dictionary<string, (int n, float max)>();
+            float t0 = Time.time, nextLog = 0f;
+            while (Time.time - t0 < seconds)
+            {
+                foreach (var u in FindObjectsOfType<Unit>())
+                {
+                    if (u == null || me == null || u.NetworkHQ == null || u.NetworkHQ == me.NetworkHQ || u.radar == null || hooked.Any(x => x.u == u)) continue;
+                    var unit = u;
+                    System.Action<Unit.JamEventArgs> h = e =>
+                    {
+                        string k = $"{unit.name} by {(e.jammingUnit != null && e.jammingUnit.definition != null ? e.jammingUnit.definition.jsonKey : "?")}";
+                        hits.TryGetValue(k, out var v); hits[k] = (v.n + 1, Mathf.Max(v.max, e.jamAmount));
+                    };
+                    unit.onJam += h; hooked.Add((unit, h));
+                    Logger.LogInfo($"  jamwatch: watching {unit.name} (radar, emitting {unit.HasRadarEmission()})");
+                }
+                if (Time.time > nextLog)
+                {
+                    nextLog = Time.time + 5f;
+                    foreach (var (u, _) in hooked) if (u) Logger.LogInfo($"  jamwatch {Time.time - t0:F0} s: {u.name} emitting {u.HasRadarEmission()}, " +
+                        $"{(me ? Vector3.Distance(u.transform.position, me.transform.position) / 1000f : 0f):F1} km from the B-52");
+                }
+                yield return null;
+            }
+            foreach (var (u, h) in hooked) if (u) u.onJam -= h;
+            foreach (var kv in hits) Logger.LogInfo($"  jamwatch: {kv.Key}: {kv.Value.n} times, up to {kv.Value.max:F2}");
+            Test(hits.Keys.Any(k => k.EndsWith("B52_ADM160C")), hits.Count == 0 ? "jamwatch: no enemy radar was jammed" :
+                 $"jamwatch: {string.Join("; ", hits.Select(kv => $"{kv.Key} x{kv.Value.n}"))}");
+        }
+
         System.Collections.IEnumerator MissileWatch(float seconds)
         {
             var seen = new System.Collections.Generic.Dictionary<Missile, (float t0, float maxSpeed, string last)>();
@@ -1525,7 +1576,7 @@ namespace NODevDriverB52
                     }
                     var s = seen[m];
                     float v = m.rb.velocity.magnitude;
-                    seen[m] = (s.t0, Mathf.Max(s.maxSpeed, v), $"{Time.time - s.t0:F0} s: {v:F0} m/s, {m.rb.mass:F1} kg, alt {m.transform.position.GlobalY():F0} m{(m.disabled ? ", disabled" : "")}");
+                    seen[m] = (s.t0, Mathf.Max(s.maxSpeed, v), $"{Time.time - s.t0:F0} s: {v:F0} m/s, {m.rb.mass:F1} kg, alt {m.transform.position.GlobalY():F0} m, {(Physics.Raycast(m.transform.position + Vector3.up * 2f, Vector3.down, out var gh, 20000f, PhysicsLayers.StaticsMask) ? (m.transform.position.y - Mathf.Max(gh.point.y, Datum.LocalSeaY)).ToString("F0") : "?")} m above ground{(m.disabled ? ", disabled" : "")}");
                 }
                 if (Time.time > nextLog)
                 {
@@ -1614,11 +1665,17 @@ namespace NODevDriverB52
 
         System.Collections.IEnumerator Track(Aircraft ac, float seconds)
         {
-            var start = ac.GlobalPosition(); float t0 = Time.time, maxAgl = 0f, maxDist = 0f;
+            var start = ac.GlobalPosition(); float t0 = Time.time, maxAgl = 0f, maxDist = 0f, touchSink = -1f;
+            bool airborne = false, landed = false; string lastState = "";
             var vs = new System.Collections.Generic.List<float>();
             while (Time.time - t0 < seconds && ac != null && !ac.disabled)
             {
                 var pilot = ac.pilots != null ? ac.pilots.FirstOrDefault(x => x != null) : null;
+                lastState = pilot?.GetCurrentState()?.ToString() ?? "";
+                if (ac.radarAlt > 150f) airborne = true;
+                // touchdown: back on the ground after the flight; the sink rate there, and later taxiing = landed
+                if (airborne && touchSink < 0f && ac.radarAlt < 1.5f && ac.rb != null) { touchSink = -ac.rb.velocity.y; Logger.LogInfo($"  track: touched down at {ac.speed * 3.6f:F0} km/h, sinking {touchSink:F1} m/s"); }
+                if (touchSink >= 0f && lastState.ToLower().Contains("taxi") && ac.speed < 15f) landed = true;
                 float dist = Vector3.ProjectOnPlane(ac.GlobalPosition() - start, Vector3.up).magnitude, vy = ac.rb != null ? ac.rb.velocity.y : 0f;
                 maxAgl = Mathf.Max(maxAgl, ac.radarAlt); maxDist = Mathf.Max(maxDist, dist);
                 if (ac.radarAlt > 300f) vs.Add(vy);
@@ -1627,7 +1684,11 @@ namespace NODevDriverB52
             }
             float mean = vs.Count > 0 ? vs.Average() : 0f, sd = vs.Count > 1 ? Mathf.Sqrt(vs.Sum(v => (v - mean) * (v - mean)) / (vs.Count - 1)) : 0f;
             Logger.LogInfo($"  track summary: max radar alt {maxAgl:F0} m, moved {maxDist:F0} m, vertical speed above 300 m: mean {mean:F1} m/s, spread {sd:F1} m/s over {vs.Count} samples");
-            Test(ac != null && !ac.disabled && maxAgl > 150f, $"AI flight: took off and climbed to {maxAgl:F0} m (moved {maxDist:F0} m)");
+            // An AI aircraft that lands and taxis in is parked and its crew gets out (AIPilotTaxiState.Disembark): it counts
+            // as disabled then, but that is the end of a good flight, not a crash
+            Test(maxAgl > 150f && (landed || (ac != null && !ac.disabled)), $"AI flight: took off and climbed to {maxAgl:F0} m (moved {maxDist:F0} m)" +
+                 (landed ? ", landed and taxied in" : ac != null && !ac.disabled ? ", still flying" : $", then lost ({lastState})"));
+            if (touchSink >= 0f) Test(landed && touchSink < 3f, $"AI landing: touched down sinking {touchSink:F1} m/s, {(landed ? "taxied in" : "did not taxi in")}");
         }
 
         System.Collections.IEnumerator FansTurn(Aircraft ac)
@@ -1877,6 +1938,116 @@ namespace NODevDriverB52
                 }
             }
             Logger.LogInfo($"  gwatch: highest {worst:F2} g");
+        }
+
+        static float PitchHold(float target, float pitch, float q, ref float trim)
+        {
+            float e = target - pitch;                                        // + : nose wanted higher
+            trim = Mathf.Clamp(trim - 0.04f * e * Time.fixedDeltaTime, -1f, 1f);
+            return Mathf.Clamp(trim - 0.12f * e + 0.06f * q, -1f, 1f);
+        }
+
+        System.Collections.IEnumerator Land(Aircraft ac, float kmh, float dist, string mode, float flareH)
+        {
+            int gen = ++flightGen;
+            var bf = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public;
+            const float Glide = 3f;
+            // the touchdown point 300 m down the runway from where the jet stands, along its heading
+            var axis = Vector3.ProjectOnPlane(ac.transform.forward, Vector3.up).normalized;
+            // a GlobalPosition: moving 4 km shifts the game's floating origin, and a scene position would go stale
+            var td = ac.GlobalPosition() + axis * 300f; float alt0 = ac.radarAlt;
+            var parts = FindObjectsOfType<UnitPart>().Where(q => q.parentUnit == ac).ToList();
+            int Intact() => parts.Count(q => q != null && q.GetType().GetField("joints", bf)?.GetValue(q) is System.Array js
+                                            && js.Cast<object>().All(j => j.GetType().GetField("joint", bf)?.GetValue(j) as Joint != null));
+            int intact0 = Intact();
+            float v = kmh / 3.6f;
+            var vel = (axis * Mathf.Cos(Glide * Mathf.Deg2Rad) - Vector3.up * Mathf.Sin(Glide * Mathf.Deg2Rad)) * v;
+            var shift = -axis * (dist + 300f) + Vector3.up * (dist * Mathf.Tan(Glide * Mathf.Deg2Rad));
+            foreach (var rb in parts.Select(q => q.rb).Where(r => r != null).Distinct())
+            { rb.isKinematic = false; rb.transform.position += shift; rb.position = rb.transform.position; rb.velocity = vel; rb.angularVelocity = Vector3.zero; }
+            var vp = typeof(Pilot).GetField("velocityPrev", bf);
+            foreach (var pl in ac.pilots) if (pl != null) vp?.SetValue(pl, vel);
+            typeof(Aircraft).GetField("velocityPrev", bf)?.SetValue(ac, vel);
+            ac.SetGear(true);
+            var inp = ac.GetInputs();
+            float t0 = Time.time, thrI = 0.55f, nextLog = 0f, minVy = 0f, flareT = -1f, flareVy = 0f, maxPitch = -90f, maxAoa = -90f, minStick = 1f;
+            bool flaring = false, down = false, armed = false; float pullEnd = -1f, pullS = -1f, pullPitch = 0f; float tdVy = 0f, tdKt = 0f, tdPitch = 0f, tdAoa = 0f;
+            var vyHist = new Queue<float>(); float prevPitch = Pitch(ac), q = 0f, trim = -0.2f;
+            Logger.LogInfo($"  land: {kmh} km/h ({kmh / 1.852f:F0} kt) from {dist:F0} m on a {Glide} deg path, flare '{mode}' from {flareH} m; on-ground radar alt {alt0:F2}");
+            while (Time.time - t0 < 240f && gen == flightGen)
+            {
+                yield return new WaitForFixedUpdate();
+                if (ac == null || ac.disabled) { StickHold.Held = null; StickHold.Throttle = null; Test(false, $"land ({mode}): the aircraft was destroyed at {Time.time - t0:F1} s"); yield break; }
+                if (inp == null) { inp = ac.GetInputs(); if (inp == null) continue; }
+                var rv = ac.rb.velocity; float vy = rv.y, spd = rv.magnitude;
+                float gamma = Mathf.Asin(Mathf.Clamp(vy / Mathf.Max(spd, 1f), -1f, 1f)) * Mathf.Rad2Deg, pitch = Pitch(ac), aoa = pitch - gamma;
+                q = Mathf.Lerp(q, (pitch - prevPitch) / Time.fixedDeltaTime, 0.3f); prevPitch = pitch;   // pitch rate, deg/s, smoothed
+                float bank = -Mathf.Asin(Mathf.Clamp(ac.transform.right.y, -1f, 1f)) * Mathf.Rad2Deg;   // + right wing down
+                Vector3 rel = ac.GlobalPosition() - td; float along = Vector3.Dot(rel, axis), across = Vector3.Cross(axis, rel).y;
+                float d = Mathf.Max(-along, 0f), h = ac.radarAlt - alt0;   // the wheels' height (radar alt less its on-ground value)
+                var trk = rv; trk.y = 0f; float hdgErr = trk.sqrMagnitude > 1f ? Vector3.SignedAngle(axis, trk, Vector3.up) : 0f;
+                // wings level on the centreline: bank toward it (at most 8 deg), roll stick for the bank
+                float bankWant = Mathf.Clamp(-0.03f * across - 1.2f * hdgErr, -8f, 8f);
+                float roll = Mathf.Clamp(0.06f * (bankWant - bank), -0.5f, 0.5f);
+                vyHist.Enqueue(vy); while (vyHist.Count > 10) vyHist.Dequeue();
+                if (!armed && h > 10f && Time.time - t0 > 1f) armed = true;   // the radar altitude reads its on-ground value for a moment after the move
+                if (armed && !down && h < 0.4f)
+                {
+                    down = true; tdVy = vyHist.Min(); tdKt = spd * 3.6f / 1.852f; tdPitch = pitch; tdAoa = aoa;
+                    Logger.LogInfo($"  touchdown t {Time.time - t0:F1} s: sink {-tdVy:F2} m/s, {tdKt:F0} kt, pitch {pitch:F1}, AoA {aoa:F1}, {along:F0} m from the aim point, {across:F1} m off the centreline");
+                    flareT = Time.time;
+                }
+                if (down)
+                {
+                    StickHold.Held = new Vector3(0f, roll, 0f); StickHold.Throttle = 0f; inp.brake = 1f;
+                    if (Time.time - flareT > 25f || spd < 3f) break;
+                    continue;
+                }
+                float stick, thr;
+                if (armed && !flaring && h < flareH) { flaring = true; flareT = Time.time; flareVy = vy; Logger.LogInfo($"  flare at {h:F1} m: sink {-vy:F2} m/s, {spd * 3.6f / 1.852f:F0} kt, pitch {pitch:F1}, AoA {aoa:F1}"); }
+                if (flaring)
+                {
+                    thr = 0f;
+                    // "fullaft": full nose-up stick until the sink is gone (the authority: how soon, how far the nose came up), then a player's flare
+                    if (mode == "fullaft" && vy < 0f && pullEnd < 0f) stick = -1f;
+                    else
+                    {
+                        // a player's flare: aim for a sink that eases from the approach's to 0.7 m/s at the wheels
+                        float want = -Mathf.Lerp(0.7f, -flareVy, Mathf.Clamp01((h - 1f) / (flareH - 1f)));
+                        float gWantF = Mathf.Asin(Mathf.Clamp(want / Mathf.Max(spd, 1f), -1f, 1f)) * Mathf.Rad2Deg;
+                        stick = PitchHold(gWantF + aoa + 0.8f * (want - vy), pitch, q, ref trim);
+                    }
+                    if (mode == "fullaft" && pullEnd < 0f && vy >= 0f) { pullEnd = Time.time; pullS = Time.time - flareT; pullPitch = pitch; trim = -0.25f; Logger.LogInfo($"  full nose-up: sink gone {Time.time - flareT:F1} s after the pull, {h:F1} m up, pitch {pitch:F1}, AoA {aoa:F1}, {spd * 3.6f / 1.852f:F0} kt"); flareVy = -0.7f; }
+                    maxPitch = Mathf.Max(maxPitch, pitch); maxAoa = Mathf.Max(maxAoa, aoa); minStick = Mathf.Min(minStick, stick);
+                }
+                else
+                {
+                    // on the glide path: flight path angle toward -3 deg plus a correction for the height error, speed on the throttle
+                    float err = rel.y - d * Mathf.Tan(Glide * Mathf.Deg2Rad);   // the path from the touchdown point, not the terrain under it
+                    float gWant = Mathf.Clamp(-Glide - 0.04f * err, -5f, 0f);
+                    stick = PitchHold(gWant + aoa, pitch, q, ref trim);
+                    thrI = Mathf.Clamp01(thrI + 0.002f * (v - spd));
+                    thr = Mathf.Clamp01(thrI + 0.08f * (v - spd));
+                }
+                StickHold.Held = new Vector3(stick, roll, 0f); StickHold.Throttle = thr; inp.brake = 0f;
+                if (Time.time >= nextLog)
+                {
+                    nextLog = Time.time + (flaring ? 0.25f : 2f);
+                    Logger.LogInfo($"  {(flaring ? "flare" : "final")} t {Time.time - t0:F1}: {d:F0} m out, h {h:F1}, above td {rel.y:F0} (path {d * Mathf.Tan(Glide * Mathf.Deg2Rad):F0}), sink {-vy:F2}, {spd * 3.6f / 1.852f:F0} kt, "
+                                 + $"pitch {pitch:F1}, AoA {aoa:F1}, gamma {gamma:F1}, bank {bank:F0}, off {across:F0} m, stick {stick:F2} (trim {trim:F2}) thr {thr:F2}, gear {ac.gearState}");
+                }
+            }
+            StickHold.Held = null; StickHold.Throttle = null; if (inp != null) inp.brake = 0f;
+            int intact = Intact();
+            if (!down) { Test(false, $"land ({mode}): no touchdown"); yield break; }
+            Logger.LogInfo($"  flare ({mode}): highest pitch {maxPitch:F1}, highest AoA {maxAoa:F1}, most stick {-minStick:F2} nose up; parts intact {intact}/{intact0}");
+            // "fullaft" is judged on the pull (the sink gone within 3 s, the nose up 6 deg or more); its touchdown, after a
+            // balloon, is logged but not judged
+            if (mode == "fullaft")
+                Test(pullS > 0f && pullS <= 3f && pullPitch >= 6f && intact == intact0 && !ac.disabled,
+                     $"land (fullaft): full nose-up stick took the sink off in {pullS:F1} s with the nose {pullPitch:F1} deg up; parts intact {intact}/{intact0}");
+            else Test(-tdVy <= 1.8f && intact == intact0 && !ac.disabled,
+                 $"land ({mode}): touchdown sink {-tdVy:F2} m/s at {tdKt:F0} kt, pitch {tdPitch:F1}, AoA {tdAoa:F1}; parts intact {intact}/{intact0}");
         }
 
         System.Collections.IEnumerator Rollout(Aircraft ac, float kmh)

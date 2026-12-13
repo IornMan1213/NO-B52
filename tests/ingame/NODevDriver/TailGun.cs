@@ -63,6 +63,31 @@ namespace NODevDriverB52
             log.LogInfo($"  spawnhostile: {a[0]} ({hq.faction?.factionName}) {dist:F0} m at {brg:F0} deg, {speed:F0} m/s, loadout {li}: {(u ? u.name : "failed")}");
         }
 
+        /// <summary>spawnground &lt;vehicle jsonKey&gt; &lt;distance m&gt; &lt;bearing deg&gt;: one vehicle of the other side on the
+        /// ground there, holding position (e.g. a SAM radar for the MALD-J test). No key: lists the vehicles with a radar.</summary>
+        internal static Unit SpawnGround(string arg, ManualLogSource log)
+        {
+            var ac = Player(); var a = arg.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            var defs = Resources.FindObjectsOfTypeAll<VehicleDefinition>().Where(d => d.unitPrefab != null).ToList();
+            if (ac == null || a.Length < 3)
+            {
+                log.LogWarning("  spawnground: not 'spawnground <jsonKey> <m> <deg>'; vehicles with a radar: " +
+                               string.Join(", ", defs.Where(d => d.unitPrefab.GetComponentInChildren<Radar>(true) != null).Select(d => d.jsonKey)));
+                return null;
+            }
+            var def = defs.FirstOrDefault(d => d.jsonKey == a[0]);
+            if (def == null) { log.LogWarning($"  spawnground: no vehicle {a[0]}; have: {string.Join(", ", defs.Select(d => d.jsonKey))}"); return null; }
+            var hq = FactionRegistry.GetAllHQs().FirstOrDefault(h => h != null && h != ac.NetworkHQ);
+            if (hq == null) { log.LogWarning("  spawnground: no other faction in this mission"); return null; }
+            var fwd = Vector3.ProjectOnPlane(ac.transform.forward, Vector3.up).normalized;
+            var pos = ac.transform.position + Quaternion.Euler(0f, F(a[2]), 0f) * fwd * F(a[1]);
+            pos.y = Physics.Raycast(pos + Vector3.up * 20000f, Vector3.down, out var hit, 40000f, PhysicsLayers.StaticsMask) ? hit.point.y + 0.5f : 0f;
+            var u = NetworkSceneSingleton<Spawner>.i.SpawnVehicle(def.unitPrefab, pos.ToGlobalPosition(), Quaternion.LookRotation(-fwd), Vector3.zero,
+                                                                    hq, $"hostile_{a[0]}", 1f, true, null);
+            log.LogInfo($"  spawnground: {a[0]} ({hq.faction?.factionName}) {F(a[1]):F0} m at {F(a[2]):F0} deg, ground {pos.y:F0} m: {(u ? u.name : "failed")}");
+            return u;
+        }
+
         static Turret Find(Aircraft ac) => ac ? ac.GetComponentsInChildren<Turret>().FirstOrDefault() : null;
 
         static string State(Turret t)

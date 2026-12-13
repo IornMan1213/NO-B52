@@ -60,6 +60,9 @@ In multiplayer, every player needs the same version.
   The ground effect fades by about 30 m up, so don't pull it off early and let it settle back.
   Climb at 180 kt.
 - **Approach:** about 150-165 kt, depending on weight. Flaps come out below 204 kt.
+- **Flare:** from about 15 m, ease the nose up to 2-3 deg and hold it; the sink comes off within a couple of seconds
+  and it settles on at well under 1 m/s (measured in game from 155 and 145 kt approaches). A full pull from 15 m stops
+  the sink in under 2 s but balloons it, so ease it rather than haul it.
 - **Touchdown:** about 135-145 kt. With the wheel brakes and the drag chute, it stops in about 450 m from 135 kt.
 
 ## Settings
@@ -139,6 +142,15 @@ the usual install locations; override them with `BLENDER`, `UNITY`, `B52_UNITY_P
   [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/).
   - Modified: split into parts, rescaled, rigged, and the exterior textures packed into one atlas.
   - Added: landing gear, gear doors and the flight deck interior.
+- **Weapon models**, all on Sketchfab under [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/), turned, scaled
+  to the real weapon's length and reduced for the game (details in
+  [unity/Mods/B52/WeaponModels/CREDITS.txt](unity/Mods/B52/WeaponModels/CREDITS.txt)):
+  - GBU-31 JDAM and GBU-12 Paveway II by [xFORTUNAx](https://sketchfab.com/xFORTUNAx)
+  - AGM-86 ALCM (also the CALCM) by [mahmadsaleem11111](https://sketchfab.com/mahmadsaleem11111): wings added for flight
+  - AGM-154 JSOW by [RickSlash](https://sketchfab.com/RickSlash)
+  - AGM-158 JASSM (also the JASSM-ER and LRASM) by [samadsamadi](https://sketchfab.com/samadsamadi)
+
+  The other weapons are the mod's own models, built to the real dimensions by `tools/blender_weapons.py`.
 - **Blueprinter** by Nikkorap.
 - Built with help from Claude (AI).
 
@@ -148,6 +160,7 @@ the usual install locations; override them with `BLENDER`, `UNITY`, `B52_UNITY_P
   ([original](https://sketchfab.com/3d-models/boeing-b-52-stratofortress-38b0c64bd552431394efa8625d7f5144)),
   licensed [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/). The full text is in
   [LICENSES/CC-BY-4.0.txt](LICENSES/CC-BY-4.0.txt), and the changes are listed in [NOTICE](NOTICE).
+- **Weapon models from Sketchfab** (listed under Credits): modified versions, licensed CC BY 4.0 by their authors.
 - **Everything else** (code, scripts, plugins and original artwork): MIT, see [LICENSE](LICENSE).
 
 Nuclear Option belongs to Shockfront Studios. This repository and its releases contain none of the game's files.

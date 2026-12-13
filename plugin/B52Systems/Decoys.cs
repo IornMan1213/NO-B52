@@ -56,6 +56,56 @@ namespace B52Systems
         }
     }
 
+    /// <summary>
+    /// Missile.TargetIDChanged counts each missile aimed at a unit in its side's TrackingInfo.missileAttacks, and the
+    /// AI stops attacking a unit once that passes the weapons it thinks it needs (CalcAttacksNeeded). A MALD aimed at a
+    /// SAM site would make AI B-52s hold their real weapons off it. The B-52's decoys undo their own count afterwards;
+    /// the rest of the method (the missile warning) runs unchanged, and every other missile is left alone.
+    /// </summary>
+    [HarmonyPatch(typeof(Missile), "TargetIDChanged")]
+    internal static class DecoysAreNotAttacks
+    {
+        private static void Postfix(Missile __instance, PersistentID oldValue, PersistentID newValue)
+        {
+            var def = __instance.definition;
+            if (def == null || def.jsonKey == null || !def.jsonKey.StartsWith("B52_ADM160")) return;
+            var hq = __instance.NetworkHQ;
+            if (hq == null) return;
+            if (oldValue.IsValid && hq.trackingDatabase.TryGetValue(oldValue, out var was)) was.missileAttacks++;
+            if (newValue.IsValid && hq.trackingDatabase.TryGetValue(newValue, out var now)) now.missileAttacks--;
+        }
+    }
+
+    /// <summary>
+    /// OpticalSeekerCruiseMissile.SlowChecks (once a second) detonates a cruise missile that, 10 s after launch, is losing
+    /// height, has missed, is below 100 m/s, or has no target. A MALD fired at nothing (how the real decoys are used:
+    /// sent along a route into the defences) died after 10 s and jammed for no longer. For the B-52's decoys only the
+    /// "no target" reason is skipped: they fly on to their aimpoint, and still go off when slow (fuel gone), losing
+    /// height, shot down or on hitting the ground. Every other missile, and the rest of SlowChecks, is unchanged.
+    /// </summary>
+    [HarmonyPatch(typeof(OpticalSeekerCruiseMissile), "SlowChecks")]
+    internal static class DecoysFlyWithoutTarget
+    {
+        private static readonly AccessTools.FieldRef<MissileSeeker, Missile> MissileOf = AccessTools.FieldRefAccess<MissileSeeker, Missile>("missile");
+        private static readonly AccessTools.FieldRef<MissileSeeker, Unit> TargetOf = AccessTools.FieldRefAccess<MissileSeeker, Unit>("targetUnit");
+        internal static Missile Spared;
+
+        private static void Prefix(OpticalSeekerCruiseMissile __instance)
+        {
+            var m = MissileOf(__instance);
+            if (m == null || m.disabled || m.definition == null || m.definition.jsonKey == null || !m.definition.jsonKey.StartsWith("B52_ADM160")) return;
+            if (TargetOf(__instance) == null && m.speed >= 100f && !m.LosingGround()) Spared = m;
+        }
+
+        private static void Postfix() => Spared = null;
+    }
+
+    [HarmonyPatch(typeof(Missile), nameof(Missile.Detonate))]
+    internal static class SpareTargetlessDecoy
+    {
+        private static bool Prefix(Missile __instance) => __instance != DecoysFlyWithoutTarget.Spared;
+    }
+
     [HarmonyPatch(typeof(Missile), nameof(Missile.Awake))]
     internal static class AttachMaldJammer
     {

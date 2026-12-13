@@ -10,7 +10,7 @@ Every flight part becomes its own object, parented in the same tree the game's b
 get their origin on the hinge line with local +X along the hinge, because the game rotates them about local X
 (ControlSurfaceJob_Math: restingRotation * AngleAxis(angle, Vector3.right)).
 """
-import bpy, bmesh, sys, os, math
+import bpy, os, bmesh, sys, math
 from mathutils import Vector, Matrix, geometry
 from mathutils.bvhtree import BVHTree
 
@@ -640,31 +640,50 @@ trim_inside_hull()
 #      ahead it read as a black square beside the fuselage. It is filled with skin, painted as the skin round it.
 #      Over the tail cone just behind the fin, the tail part carries a flat 0.8 x 0.6 m patch 1 cm above the fuselage skin,
 #      mapped to one dark texel: a black square from above. The fuselage skin under it is whole, so the patch goes.
+def fill_open_loops(bm, pick, outward):
+    """Fill each open edge loop of bm that pick(loop verts, loop length) accepts with skin facing `outward` (a function
+    of the new face's centre), painted with the material and UVs of the skin round it. Returns the faces added."""
+    uvl = bm.loops.layers.uv.active
+    bm.edges.ensure_lookup_table()
+    seen, added = set(), []
+    for e in [e for e in bm.edges if e.is_boundary]:
+        if e in seen: continue
+        comp, stack = [], [e]
+        while stack:
+            x = stack.pop()
+            if x in seen: continue
+            seen.add(x); comp.append(x)
+            for v in x.verts: stack += [y for y in v.link_edges if y.is_boundary and y not in seen]
+        vs = {v for x in comp for v in x.verts}
+        if not pick(vs, sum(x.calc_length() for x in comp)): continue
+        new = bmesh.ops.contextual_create(bm, geom=comp)['faces']
+        for f in new:
+            f.normal_update()
+            if f.normal.dot(outward(f.calc_center_median())) < 0: f.normal_flip()
+            f.material_index = next(l.face.material_index for v in f.verts for l in v.link_loops if l.face not in new)
+            for l in f.loops:                                    # each corner: the UV this point has in the skin round it
+                l[uvl].uv = next(l2[uvl].uv for l2 in l.vert.link_loops if l2.face not in new).copy()
+        added += new
+    return added
+
+
 def fix_source_flaws():
     for k in ('wingroot_L', 'wingroot_R'):
-        bm = parts[k]; uvl = bm.loops.layers.uv.active
-        bm.edges.ensure_lookup_table()
-        edges = [e for e in bm.edges if e.is_boundary]
-        seen, filled = set(), 0
-        for e in edges:
-            if e in seen: continue
-            comp, stack = [], [e]
-            while stack:
-                x = stack.pop()
-                if x in seen: continue
-                seen.add(x); comp.append(x)
-                for v in x.verts: stack += [y for y in v.link_edges if y.is_boundary and y not in seen]
-            vs = {v for x in comp for v in x.verts}
-            if not (sum(x.calc_length() for x in comp) < 1.2 * S and min(v.co.y for v in vs) > 14.0 * S): continue
-            new = bmesh.ops.contextual_create(bm, geom=comp)['faces']
-            for f in new:
-                f.normal_update()
-                if f.normal.y < 0: f.normal_flip()
-                f.material_index = next(l.face.material_index for v in f.verts for l in v.link_loops if l.face not in new)
-                for l in f.loops:                                    # each corner: the UV this point has in the skin round it
-                    l[uvl].uv = next(l2[uvl].uv for l2 in l.vert.link_loops if l2.face not in new).copy()
-            filled += len(new)
-        print(f'SOURCEFIX {k}: leading-edge hole filled ({filled} faces)')
+        n = fill_open_loops(parts[k], lambda vs, L: L < 1.2 * S and min(v.co.y for v in vs) > 14.0 * S, lambda c: Vector((0, 1, 0)))
+        print(f'SOURCEFIX {k}: leading-edge hole filled ({len(n)} faces)')
+    # Each wingtip's end is open over its rear part (about 0.45 x 0.25 m at the very tip, a tester's report): from
+    # outboard you looked into the hollow wing. The hole only shows as one open loop once the tip's panels are welded
+    # (as every part is below), so the tip is welded first; then the open loop of 1.0-1.5 m at the outermost end is
+    # closed, facing outboard.
+    for k in ('wingtip_L', 'wingtip_R'):
+        bm = parts[k]
+        bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
+        mid = sum((v.co for v in bm.verts), Vector()) / max(1, len(bm.verts))
+        far = max(v.co.x - mid.x for v in bm.verts), min(v.co.x - mid.x for v in bm.verts)
+        tip_x = mid.x + (far[0] if abs(far[0]) > abs(far[1]) else far[1])
+        n = fill_open_loops(bm, lambda vs, L: 1.0 * S < L < 1.5 * S and all(abs(v.co.x - tip_x) < 0.4 * S for v in vs),
+                            lambda c: Vector((1 if tip_x > mid.x else -1, 0, 0)))
+        print(f'SOURCEFIX {k}: open tip end closed ({len(n)} faces)')
     bm = parts['tail']; bm.normal_update()
     patch = [f for f in bm.faces if (lambda c: abs(c.x) < 0.45 * S and -18.6 * S < c.y < -17.6 * S and c.z > 1.25 * S)(f.calc_center_median())
              and abs(f.normal.z) > 0.8]

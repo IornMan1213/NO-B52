@@ -1,0 +1,23 @@
+say START B-52J decoys (WP13, WP14): MALD-Js jam a live enemy SAM radar, and fly on with no target
+b52check
+include spawn.txt B52J
+expectac B52J
+loadout pylon B52_ADM160C_hsabx8
+runway
+wait 3
+takeoff 1.0 300 0.5
+wait 45
+setgear false
+wait 30
+state
+# An enemy SAM (T9K41 Boltstrike) and a radar truck ahead; give their radars time to find the bomber
+spawnground RadarSAM1 20000 0
+spawnground HLT-R 22000 8
+wait 10
+# Fired with no target: they should fly on (the game's 10 s no-target self-destruct is skipped for decoys)
+jamwatch 120
+mwatch 110
+salvo 1 2 1
+wait 120
+state
+say END
