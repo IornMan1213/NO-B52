@@ -20,8 +20,18 @@ at touchdown) and 0.78 m/s (145 kt approach, 133 kt), with at most 2-4 deg of no
 nose-up stick took a 4 m/s sink off in 1.9 s with the nose 9.6 deg up (it was 2-3 deg and 8 m/s sink before). On
 the glide path the B-52 needs about a quarter of nose-up stick to hold 1 g at 155 kt.
 
+**Hole audit (13 Dec):** [HOLE_AUDIT.md](HOLE_AUDIT.md). Nine findings, none fixed yet: the worst are the source's
+vortex generators sunk into the skin (rows of dark dashes on the wing roots and the tail hinge lines; your decision
+on how to fix), the left outer wing's inside-out patch (H4), and a saw-toothed band at each engine's fan exit (H2).
+
+**FP9 caveats (13 Dec review):** a full nose-up pull in the flare balloons the B-52 (to 70 m from 15 m), and holding it
+there mushes it in at 11 deg angle of attack, past the fly-by-wire's 10 deg limit, at 17 m/s sink; and the flare test's
+approaches drifted 35-40 m left of the centreline with the wings level (a heading offset, sideslip or asymmetry not yet
+explained).
+
 ## Road to 1.0
 
+0. The holes (docs/HOLE_AUDIT.md): H1 needs your choice, H4 and H2 next.
 1. The AI landing (MP1): the flare now has authority (FP9 done); confirm the AI lands and stops in a fresh run.
 2. EX24 is done: the Boscali and Primeva liveries carry no USAF markings (tools/make_liveries.py; say if you want them back).
 3. The wing cut-end hairline (EX20).
