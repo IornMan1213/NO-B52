@@ -32,7 +32,7 @@ Evidence images: `docs/images/hole_audit/` (`sheet_diag.png` and `sheet_game.png
 | H1 | Rows on top of both wing roots running on into the inner wing (x ±2.2 to ±9.9 m, y 11.2 to 6.9); along both tailplane hinge lines, top and underside (stabiliser and elevator, x ±1.3 to ±7.9); one row across each elevator's top | The source model's **vortex generators**, sunk into the skin: thin blades about 7.5 cm long whose tops sit flush with the skin and whose 10 cm height is buried in the wing, with hairline slits beside them. In game: rows of dark dashes (`b52_ha_hstabR_below.png`, the wing-root shots in `sheet_ingame.png`). | Yes, up close | Medium: reads as holes from a few metres | Open: needs a decision (below) |
 | H2 | All 8 engines, at the fan cowl exit (y ≈ 11.9 inner pods, 6.5 outer) | The fan duct (`nozzle_*`, tools/blender_fans.py) starts at the exit measured on top only; the cowl's exit is not square, so round most of the ring the duct's last few cm stand outside the cowl, and their back faces are culled: a dark band with a saw-toothed edge (`b52_ha_eng1L_rear34.png`). A dark ring there is right (the fan exit annulus); the teeth are not. | Yes | Low-medium | Open: a per-direction exit was tried and made the scan worse (the cowls of each pod's two engines merge and the duct went very short there); withdrawn |
 | H3 | Both elevator hinge lines, top and underside | A see-through hairline between stabiliser and elevator. Real aircraft have a hinge gap; this one shows sky. | Faint | Low | Open |
-| H4 | Left outer wing `wing2_L`, behind the outer pod (x −15 to −20, y −3 to −1) | 142 edges where neighbouring faces wind opposite ways (the right wing: 10) and a see-through patch the right wing doesn't have; four times worse on the distant model. | Not caught in the shots taken | Medium (asymmetric: a processing fault, not the source) | Open: needs a look face by face |
+| H4 | Left outer wing `wing2_L`, underside behind the outer pod (around x −16.8, y −2.1, z 0.44) | A see-through patch the right wing does not have (four times worse on the distant model). Rechecked: the 142 opposite-wound edges first blamed are mostly (117) inside the outboard spoiler wells, which the spoiler code builds two-sided on purpose; they sit in `wing2_L` only because the left wing is split at a different span (`wing1_L` ends at x −15.6, `wing1_R` at +18.7). The patch itself is unexplained. | Not caught in the shots taken | Low-medium | Open: look at the patch face by face |
 | H5 | Wheel wells: outriggers (`wellBox_OR/OL`, x ±19 to ±22), main rear wells (`wellBox_RR/RL`, walls at x ±1.46) | Well walls facing the wrong way: with the gear down you see through them. | Outrigger well looked fine from below | Low-medium | Open |
 | H6 | Distant model (beyond ~1 km): cockpit section, `wing2_L`, wing roots, elevators | The same faults decimated, plus larger patches; under a pixel at the switch distance. | No | Low | Open |
 | H7 | Nose top just ahead of the windscreen | The cockpit's inner lining (`cp_skin`) stands about 2 cm out through the outer skin. Invisible (its outside faces are culled), but anything drawing it two-sided would show it. | No | Low | Open |
@@ -66,7 +66,8 @@ work); (b) remove the blades and close the slits (plain skin, simplest); (c) lea
 
 ## Limits of the scanner
 
-- Coincident two-sided faces read as holes (the turbine recess).
+- Coincident two-sided faces read as holes (the turbine recess), and the topology check counts them as inside-out
+  edges (the spoiler wells).
 - Static pose only: gear down, flaps up, bay closed, spoilers flush. Flaps down, bay open and the spoilers up are not
   scanned.
 - The depth threshold (25 cm) hides overlaps closer than that by design; a real hairline crack between two parts with
