@@ -48,7 +48,7 @@ namespace B52Systems
                 typeof(Unit).GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
                     .First(m => m.Name.StartsWith("UserCode_RpcFuelTankStatus"));
 
-            private static bool Prefix(Unit __instance, byte partID, bool ruptured, bool onFire)
+            private static bool Prefix(Unit __instance, DamageableIndex partID, bool ruptured, bool onFire)
             {
                 if (!(__instance is Aircraft a) || !Plugin.IsB52(a)) return true;
                 foreach (var t in a.GetFuelTanks())
@@ -186,7 +186,7 @@ namespace B52Systems
             {
                 var pd = Dismounted(__instance);
                 if (!pd || !unitPart || !(unitPart.parentUnit is Aircraft a) || !Plugin.IsB52(a)) return true;
-                if (a.pilots == null || pd.pilotNumber >= a.pilots.Length || !Lower.Contains(a.pilots[pd.pilotNumber].name)) return true;
+                if (a.pilots == null || !pd.pilotNumber.InRange(a.pilots.Length) || !Lower.Contains(a.pilots[pd.pilotNumber.Index].name)) return true;
                 active.Add(__instance);
                 CockpitPart(__instance) = unitPart;
                 CockpitRB(__instance) = unitPart.rb;
@@ -194,7 +194,7 @@ namespace B52Systems
                 RailPosition(__instance) = 0f;
                 FireEffects?.Invoke(__instance, null);
                 __instance.StartCoroutine(Run(__instance, pd, unitPart));
-                Plugin.Log.LogInfo($"B-52J {a.pilots[pd.pilotNumber].name} ejects downward");
+                Plugin.Log.LogInfo($"B-52J {a.pilots[pd.pilotNumber.Index].name} ejects downward");
                 return false;
             }
         }

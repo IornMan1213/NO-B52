@@ -492,7 +492,8 @@ namespace B52Systems
             foreach (var s in n.subtree)                                   // a gear leg pushing on it: how hard
                 foreach (var g in s.gears)
                     if (GearForce(g, out _, out var Fg)) Plugin.Log.LogInfo($"B-52J   {g.name} on {s.part.name}: ground force {Fg.magnitude / 1000f:F0} kN");
-            aircraft.DetachPart(n.part.id, rb.GetPointVelocity(rootW), n.part.transform.position - n.parent.part.transform.position);
+            // 0.35: the position is measured from the aircraft (Aircraft.DetachPart, before it, took it from the parent part)
+            aircraft.BreakPart(n.part.id, rb.GetPointVelocity(rootW), n.part.transform.position - aircraft.transform.position);
         }
 
         // ------------------------------------------------------------------ after a part comes off (every client)
@@ -542,25 +543,35 @@ namespace B52Systems
     }
 
     /// <summary>
-    /// A part that comes off a rigid B-52 gets its own rigidbody (AeroPart.Detach), but the parts outboard of it keep
-    /// pointing at the aircraft's: their weight, lift and thrust stayed on the aircraft. They follow the piece they're
-    /// attached to, and the structure stops checking them.
+    /// A part that comes off a rigid B-52 gets its own rigidbody (AeroPart.Break; AeroPart.Detach before game 0.35). Since
+    /// 0.35 the game breaks off every AeroPart outboard of it as well, each a piece of its own, before this runs for the
+    /// part itself. Any other part still attached to it follows it (it kept pointing at the aircraft's rigidbody, its
+    /// weight and thrust with it), and the structure stops checking them.
     /// </summary>
-    [HarmonyPatch(typeof(AeroPart), nameof(AeroPart.Detach))]
+    [HarmonyPatch(typeof(AeroPart), nameof(AeroPart.Break))]
     internal static class DetachFixup
     {
         private static readonly AccessTools.FieldRef<AeroPart, float> Streamlining = AccessTools.FieldRefAccess<AeroPart, float>("streamlining");
+        private static readonly System.Reflection.FieldInfo AttachF = AccessTools.Field(typeof(UnitPart), "attachInfo");   // a protected struct
+        private static readonly System.Reflection.FieldInfo BrokenF = AttachF == null ? null : AccessTools.Field(AttachF.FieldType, "Broken");
 
-        private static void Postfix(AeroPart __instance)
+        // Broken before? (Break can be called again.) And the part it hangs on: Break unparents it.
+        private static void Prefix(AeroPart __instance, out (bool broken, AeroPart parent) __state)
         {
-            if (!(__instance.parentUnit is Aircraft a) || !Plugin.IsB52(a) || !Plugin.RigidAirframe.Value) return;
+            var up = __instance.transform.parent;
+            __state = (BrokenF != null && (bool)BrokenF.GetValue(AttachF.GetValue(__instance)), up ? up.GetComponentInParent<AeroPart>() : null);
+        }
+
+        private static void Postfix(AeroPart __instance, (bool broken, AeroPart parent) __state)
+        {
+            if (__state.broken || !(__instance.parentUnit is Aircraft a) || !Plugin.IsB52(a) || !Plugin.RigidAirframe.Value) return;
             var body = __instance.rb;
             int moved = 0;
             foreach (var p in __instance.GetComponentsInChildren<UnitPart>(true))
                 if (p != __instance && p.rb != body) { p.rb = body; moved++; }
             if (Structure.ByAircraft.TryGetValue(a, out var s)) s.OnDetached(__instance);
             // The torn stub's drag on the part it came off (the game does this only for joint breaks in complex physics).
-            var parent = __instance.transform.parent ? __instance.transform.parent.GetComponentInParent<AeroPart>() : null;
+            var parent = __state.parent;
             float stub = Streamlining(__instance);
             if (parent && stub > 0f) parent.ModifyDrag(stub);
             if (a.rb && MassSync.ByBody.TryGetValue(a.rb, out var sync) && sync) sync.Sync();

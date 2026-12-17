@@ -366,8 +366,8 @@ namespace B52Systems
             var size = sp.sizeOverLifetime; size.enabled = true; size.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 0.4f, 1f, 1f));
             var col = sp.colorOverLifetime; col.enabled = true;
             var g = new Gradient();
-            g.SetKeys(new[] { new GradientColorKey(new Color(0.35f, 0.34f, 0.33f), 0f), new GradientColorKey(new Color(0.55f, 0.55f, 0.55f), 1f) },
-                      new[] { new GradientAlphaKey(0.75f, 0f), new GradientAlphaKey(0.45f, 0.3f), new GradientAlphaKey(0f, 1f) });
+            g.colorKeys = new[] { new GradientColorKey(new Color(0.35f, 0.34f, 0.33f), 0f), new GradientColorKey(new Color(0.55f, 0.55f, 0.55f), 1f) };
+            g.alphaKeys = new[] { new GradientAlphaKey(0.75f, 0f), new GradientAlphaKey(0.45f, 0.3f), new GradientAlphaKey(0f, 1f) };
             col.color = g;
             var sr = sg.GetComponent<ParticleSystemRenderer>();
             sr.renderMode = ParticleSystemRenderMode.Billboard; sr.sharedMaterial = smokeMat;

@@ -20,9 +20,9 @@ namespace B52Systems
             var ac = __instance.GetComponentInParent<Aircraft>();
             if (!Plugin.IsB52(ac)) return;
             var sets = __instance.hardpointSets;
-            for (int i = 0; i < sets.Length && i < __result.weapons.Count; i++)
-                if (__result.weapons[i] != null && __result.weapons[i].jsonKey == MountKey)
-                    __result.weapons[i] = null;
+            for (int i = 0; i < sets.Length && i < __result.mounts.Count; i++)
+                if (__result.mounts[i].WeaponMount != null && __result.mounts[i].WeaponMount.jsonKey == MountKey)
+                    __result.mounts[i] = Loadout.Mount.Empty;
         }
     }
 

@@ -741,12 +741,17 @@ namespace B52Tools
         /// strakes don't count (racks pack bodies; real fins sit between their neighbours).</summary>
         static float BodyDiameter(Mesh mesh)
         {
-            // radius from the axis of every vertex over the middle 60%; the 90th percentile, so the few vertices of
-            // suspension lugs and strakes (tools/blender_weapons.py) don't count as body
+            // Radius of every vertex over the middle 60%, the 90th percentile, so the few vertices of strakes and seams
+            // (tools/blender_weapons.py) don't count as body. The suspension lugs are left out by place, on the top
+            // centre line: they raised the bounds' centre, and every radius with it, and the CBU and M117 racks came
+            // out 10% too wide and hung below the doors.
             var b = mesh.bounds;
-            var r = mesh.vertices.Where(v => Mathf.Abs(v.z - b.center.z) < b.size.z * 0.3f)
-                                 .Select(v => new Vector2(v.x - b.center.x, v.y - b.center.y).magnitude).OrderBy(x => x).ToList();
-            return r.Count > 8 ? 2f * r[(int)(r.Count * 0.9f)] : Mathf.Max(b.size.x, b.size.y);
+            var mid = mesh.vertices.Where(v => Mathf.Abs(v.z - b.center.z) < b.size.z * 0.3f &&
+                                               !(Mathf.Abs(v.x - b.center.x) < 0.03f && v.y > b.center.y)).ToList();
+            if (mid.Count <= 8) return Mathf.Max(b.size.x, b.size.y);
+            float cy = (mid.Min(v => v.y) + mid.Max(v => v.y)) / 2f;
+            var r = mid.Select(v => new Vector2(v.x - b.center.x, v.y - cy).magnitude).OrderBy(x => x).ToList();
+            return 2f * r[(int)(r.Count * 0.9f)];
         }
 
         /// <summary>The game's skin shader with the weapon's texture (its own, or the shared palette).</summary>
