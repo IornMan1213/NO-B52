@@ -1404,7 +1404,9 @@ namespace B52Tools
                     j.FindPropertyRelative("anchor").objectReferenceValue = null;
                     j.FindPropertyRelative("breakForce").floatValue = force;
                     j.FindPropertyRelative("breakTorque").floatValue = torque;
-                    j.FindPropertyRelative("solverIterations").intValue = 20;
+                    // Game 0.35: 20 or more makes a spring hinge (floppy wings); below 20 is a fixed joint. The plugin raises
+                    // the bodies' own iterations to 30 after the joints exist.
+                    j.FindPropertyRelative("solverIterations").intValue = 19;
                 });
                 Note($"Joint {t.name} -> {(parentPart ? parentPart.name : "-")}: carries {sub / 1000f:F1} t, F {force:E1} N, T {torque:E1} Nm");
             }
