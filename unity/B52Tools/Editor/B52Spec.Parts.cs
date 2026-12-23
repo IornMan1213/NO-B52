@@ -74,7 +74,7 @@ namespace B52Tools
         static void SpecParts()
         {
             var apType = T("AeroPart");
-            var metal = AssetDatabase.LoadAssetAtPath<PhysicMaterial>(DoNotShip + "/PhysicMaterial/Metal_PLACEHOLDER.physicMaterial");
+            var metal = B52Builder.MetalMaterial();
             int n = 0;
             foreach (Component ap in ourRoot.GetComponentsInChildren(apType, true))
             {

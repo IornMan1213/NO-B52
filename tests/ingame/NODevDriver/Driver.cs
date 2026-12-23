@@ -1032,7 +1032,7 @@ namespace NODevDriverB52
                     var hangar = hangars.Where(h => h.attachedUnit.definition.jsonKey == "hangar_heavy").OrderBy(h => (h.transform.position - from).sqrMagnitude).FirstOrDefault()
                                  ?? hangars.OrderBy(h => (h.transform.position - from).sqrMagnitude).FirstOrDefault();
                     if (hangar == null) { Logger.LogWarning("  no hangar"); break; }
-                    var res = hangar.TrySpawnAircraft(null, def, default(LiveryKey), null, 0.6f);
+                    var res = hangar.TrySpawnAircraft(null, def, default(LiveryKey), null, null, 0.6f);
                     aiDef = def; aiSince = Time.time;
                     Logger.LogInfo($"  spawnai {def.unitName} from {hangar.attachedUnit.definition.unitName} at {hangar.parentAirbase?.name}: allowed {res.Allowed}, delayed {res.DelayedSpawn}");
                     if (!res.Allowed) StartCoroutine(SpawnAiDirect(hangar, def));   // the hangar refused player-less spawns: do what it does ourselves
@@ -1496,7 +1496,7 @@ namespace NODevDriverB52
                     if (def == null) { Logger.LogWarning("  no aircraft definition " + a[0] + "; have: " + string.Join(", ", Resources.FindObjectsOfTypeAll<AircraftDefinition>().Select(d => d.jsonKey))); break; }
                     int n = int.Parse(a[1]); float dist = float.Parse(a[2], System.Globalization.CultureInfo.InvariantCulture);
                     var prm = def.aircraftParameters;
-                    var loadout = prm.StandardLoadouts != null && prm.StandardLoadouts.Length > 0 ? prm.StandardLoadouts[0].loadout : prm.loadouts[1];
+                    var loadout = prm.StandardLoadouts != null && prm.StandardLoadouts.Length > 0 ? prm.StandardLoadouts[0].loadout : prm.DefaultPlayerLoadout;
                     var fwd = Vector3.ProjectOnPlane(ac.transform.forward, Vector3.up).normalized;
                     var sp = NetworkSceneSingleton<Spawner>.i;
                     for (int i = 0; i < n; i++)
@@ -1749,7 +1749,7 @@ namespace NODevDriverB52
                 foreach (var pd in FindObjectsOfType<PilotDismounted>())
                 {
                     if (pd.parentUnit != ac.persistentID) continue;
-                    int n = pd.pilotNumber;
+                    int n = pd.pilotNumber.Index;
                     var at = ac.transform.InverseTransformPoint(pd.transform.position);
                     if (!start.ContainsKey(pd)) { start[pd] = (at, Time.time); minY[n] = maxY[n] = 0; Logger.LogInfo($"  {names[n]} leaves at {at:F2}"); }
                     if (Time.time - start[pd].t > 1.5f) continue;

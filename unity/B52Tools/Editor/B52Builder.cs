@@ -607,9 +607,22 @@ namespace B52Tools
                     // (FastBomber1 has four engines). Keep them on the first engine of each pod, pitched a little
                     // differently per pod, and silence the second (it still runs and burns fuel, it just makes no sound).
                     int podIndex = (n - 1) / 2;
-                    if (k != 0)
+                    if (SO(tf).FindProperty("turbineSpoolAudio") != null)
                     {
-                        var turbine = SO(tf).FindProperty("turbineAudio").objectReferenceValue as AudioSource;
+                        // Game 0.35: a spool source (on the engine, cloned with it) and an intake source (on the donor's
+                        // nacelle, outside the clone: every engine would share the donor's). Each engine gets its own
+                        // intake source on its own object. The game sets both volumes every frame from
+                        // turbineAudioVolume, so that is what silences the second engine of each pod.
+                        var srcTf = srcEngine.GetComponent(T("Turbofan"));
+                        var donorIntake = SO(srcTf).FindProperty("turbineIntakeAudio").objectReferenceValue as AudioSource;
+                        var intake = go.AddComponent<AudioSource>();
+                        if (donorIntake) EditorUtility.CopySerialized(donorIntake, intake);
+                        SetRef(tf, "turbineIntakeAudio", intake);
+                        if (k != 0) SetF(tf, "turbineAudioVolume", 0f);
+                    }
+                    else if (k != 0)
+                    {
+                        var turbine = SO(tf).FindProperty("turbineAudio")?.objectReferenceValue as AudioSource;   // game 0.34
                         if (turbine) turbine.volume = 0f;
                     }
                     SpecEngine(tf, jn, n, k != 0, podIndex);
@@ -1778,7 +1791,8 @@ namespace B52Tools
                     var wo = set.FindPropertyRelative("weaponOptions");
                     wo.arraySize = options.Count;
                     for (int i = 0; i < options.Count; i++) wo.GetArrayElementAtIndex(i).objectReferenceValue = options[i];
-                    set.FindPropertyRelative("weaponMount").objectReferenceValue = null;
+                    var wm = set.FindPropertyRelative("weaponMount");   // a runtime-only field since game 0.35 (mount)
+                    if (wm != null) wm.objectReferenceValue = null;
                 }
                 void Point(SerializedProperty hp, Transform t, Object part, IList<Object> bayDoors, Renderer pylon)
                 {
@@ -1897,9 +1911,24 @@ namespace B52Tools
             var wm = Find(ourRoot, "cockpit").GetComponent(T("WeaponManager"));
             Set(wm, "skinnables", p => p.arraySize = 0);
             Set(wm, "colorables", p => p.arraySize = 0);
-            var lod = ourRoot.GetComponent<LODGroup>();
-            if (lod) Object.DestroyImmediate(lod);
+            // the donor's LOD group: on the root to game 0.34, on the cockpit part since 0.35. Remember where, for BuildLods.
+            lodHost = null;
+            foreach (var l in ourRoot.GetComponentsInChildren<LODGroup>(true))
+            {
+                if (!lodHost) lodHost = l.gameObject;
+                Object.DestroyImmediate(l);
+            }
         }
+        static GameObject lodHost;
+
+        // Unity 6 renamed PhysicMaterial to PhysicsMaterial, and the game 0.35 export keeps the files under that folder name.
+#if UNITY_6000_0_OR_NEWER
+        internal static PhysicsMaterial MetalMaterial() =>
+            AssetDatabase.LoadAssetAtPath<PhysicsMaterial>(DoNotShip + "/PhysicsMaterial/Metal_PLACEHOLDER.physicMaterial");
+#else
+        internal static PhysicMaterial MetalMaterial() =>
+            AssetDatabase.LoadAssetAtPath<PhysicMaterial>(DoNotShip + "/PhysicMaterial/Metal_PLACEHOLDER.physicMaterial");
+#endif
 
         /// <summary>Two levels, like the stock aircraft: everything up close, and once the B-52 is under 5 % of the
         /// screen height (about 1.2 km away) only the decimated <part>_LoD copies (tools/blender_lods.py), which leave
@@ -1913,8 +1942,9 @@ namespace B52Tools
             // the nozzle liners (tools/blender_fans.py) are a few hundred triangles: keep them far away too, or the
             // distant engines show the sky through them
             low = low.Concat(high.Where(r => r.name.StartsWith("nozzle_"))).ToArray();
-            var lod = ourRoot.GetComponent<LODGroup>();                 // not ??: a missing component isn't C# null
-            if (!lod) lod = ourRoot.gameObject.AddComponent<LODGroup>();
+            var host = lodHost ? lodHost : ourRoot.gameObject;          // where the donor had it (cockpit part since game 0.35)
+            var lod = host.GetComponent<LODGroup>();                    // not ??: a missing component isn't C# null
+            if (!lod) lod = host.AddComponent<LODGroup>();
             lod.SetLODs(new[] { new LOD(0.05f, high), new LOD(0f, low) });
             lod.RecalculateBounds();
             int Tris(IEnumerable<Renderer> rs) => rs.Select(r => r.GetComponent<MeshFilter>()).Where(f => f && f.sharedMesh)
@@ -2022,18 +2052,30 @@ namespace B52Tools
                 a.FindPropertyRelative("dragCoef").animationCurveValue = B52Drag();
             }
             ps.FindProperty("rankRequired").intValue = 4;
-            // LoadoutSelector.LoadDefaults reads loadouts[1]; with no hardpoints yet both are empty.
-            var lo = ps.FindProperty("loadouts");
-            lo.arraySize = 2;
+            // Game 0.34: loadouts[0] empty, loadouts[1] the default (LoadoutSelector.LoadDefaults), each a weapons[] of mounts.
+            // Game 0.35: one DefaultPlayerLoadout, and each loadout's slots are _mounts[] holding a WeaponMount. Write whichever
+            // the project's game code has.
+            SerializedProperty Weapons(SerializedProperty loadout) => loadout.FindPropertyRelative("_mounts") ?? loadout.FindPropertyRelative("weapons");
             void SetWeapons(SerializedProperty weapons, ScriptableObject bayM, ScriptableObject pylonM)
             {
                 weapons.arraySize = hardpointSetCount;     // one entry per station: the game resets a loadout whose count differs
-                weapons.GetArrayElementAtIndex(0).objectReferenceValue = bayM;
-                weapons.GetArrayElementAtIndex(1).objectReferenceValue = pylonM;
-                for (int i = 2; i < hardpointSetCount; i++) weapons.GetArrayElementAtIndex(i).objectReferenceValue = null;   // the tail turret: off (a B-52J)
+                SerializedProperty Slot(int i)
+                {
+                    var e = weapons.GetArrayElementAtIndex(i);
+                    return e.propertyType == SerializedPropertyType.ObjectReference ? e : e.FindPropertyRelative("WeaponMount");
+                }
+                Slot(0).objectReferenceValue = bayM;
+                Slot(1).objectReferenceValue = pylonM;
+                for (int i = 2; i < hardpointSetCount; i++) Slot(i).objectReferenceValue = null;   // the tail turret: off (a B-52J)
             }
-            SetWeapons(lo.GetArrayElementAtIndex(0).FindPropertyRelative("weapons"), null, null);
-            SetWeapons(lo.GetArrayElementAtIndex(1).FindPropertyRelative("weapons"), Mount("MK82", true), Mount("MK82", false));
+            var lo = ps.FindProperty("loadouts");
+            if (lo != null)
+            {
+                lo.arraySize = 2;
+                SetWeapons(Weapons(lo.GetArrayElementAtIndex(0)), null, null);
+                SetWeapons(Weapons(lo.GetArrayElementAtIndex(1)), Mount("MK82", true), Mount("MK82", false));
+            }
+            else SetWeapons(Weapons(ps.FindProperty("DefaultPlayerLoadout")), Mount("MK82", true), Mount("MK82", false));
             var presets = new (string name, string bay, string pylon, float fuel)[]
             {
                 ("Mk 82 x51", "MK82", "MK82", 0.7f),
@@ -2057,7 +2099,7 @@ namespace B52Tools
                 e.FindPropertyRelative("disabled").boolValue = false;
                 e.FindPropertyRelative("Name").stringValue = presets[i].name;
                 e.FindPropertyRelative("FuelRatio").floatValue = presets[i].fuel;
-                SetWeapons(e.FindPropertyRelative("loadout.weapons"), Mount(presets[i].bay, true),
+                SetWeapons(Weapons(e.FindPropertyRelative("loadout")), Mount(presets[i].bay, true),
                            presets[i].pylon == null ? null : Mount(presets[i].pylon, false));
             }
             ps.FindProperty("DefaultFuelLevel").floatValue = 0.6f;

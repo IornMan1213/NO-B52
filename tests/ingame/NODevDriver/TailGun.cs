@@ -33,13 +33,16 @@ namespace NODevDriverB52
                 m = sets[i].weaponOptions.FirstOrDefault(o => o != null && o.jsonKey == a[1]);
                 if (m == null) { test(false, $"loadout: {sets[i].name} has no option {a[1]} (have: {string.Join(", ", sets[i].weaponOptions.Where(o => o).Select(o => o.jsonKey))})"); return; }
             }
-            var lo = new Loadout();
             var cur = ac.loadout;
-            for (int k = 0; k < sets.Length; k++) lo.weapons.Add(k == i ? m : (cur != null && k < cur.weapons.Count ? cur.weapons[k] : null));
+            var mounts = new System.Collections.Generic.List<NuclearOption.SavedMission.Loadout.Mount>();
+            for (int k = 0; k < sets.Length; k++)
+                mounts.Add(k == i ? (m ? new NuclearOption.SavedMission.Loadout.Mount(m) : NuclearOption.SavedMission.Loadout.Mount.Empty)
+                                  : (cur != null && k < cur.mounts.Count ? cur.mounts[k] : NuclearOption.SavedMission.Loadout.Mount.Empty));
+            var lo = new Loadout(mounts);
             ac.Networkloadout = lo;          // the host's hook respawns the weapons (WeaponManager.SpawnWeapons)
             log.LogInfo($"  loadout: {sets[i].name} = {(m ? m.mountName : "empty")}; stations now: " +
                         string.Join(", ", ac.weaponStations.Select(s => s.WeaponInfo ? $"{s.WeaponInfo.shortName} x{s.Ammo}" : "?")));
-            test(sets[i].weaponMount == m, $"loadout: {sets[i].name} carries {(m ? m.jsonKey : "nothing")}");
+            test(sets[i].mount.WeaponMount == m, $"loadout: {sets[i].name} carries {(m ? m.jsonKey : "nothing")}");
         }
 
         /// <summary>spawnhostile &lt;jsonKey&gt; &lt;distance m&gt; &lt;bearing deg, 180 = dead astern&gt; [speed m/s] [loadout index]:
@@ -55,7 +58,9 @@ namespace NODevDriverB52
             float dist = F(a[1]), brg = F(a[2]), speed = a.Length > 3 ? F(a[3]) : 200f;
             int li = a.Length > 4 ? int.Parse(a[4]) : 1;
             var prm = def.aircraftParameters;
-            var loadout = prm.loadouts[Mathf.Clamp(li, 0, prm.loadouts.Count - 1)];
+            // game 0.35: 0 = empty, 1 = the default loadout, 2 and up = the standard loadouts
+            var loadout = li <= 0 ? new Loadout() : li == 1 || prm.StandardLoadouts == null || prm.StandardLoadouts.Length == 0
+                ? prm.DefaultPlayerLoadout : prm.StandardLoadouts[Mathf.Min(li - 2, prm.StandardLoadouts.Length - 1)].loadout;
             var fwd = Vector3.ProjectOnPlane(ac.transform.forward, Vector3.up).normalized;
             var pos = ac.transform.position + Quaternion.Euler(0f, brg, 0f) * fwd * dist;
             var u = NetworkSceneSingleton<Spawner>.i.SpawnAircraft(null, def.unitPrefab, loadout, 0.6f, default(LiveryKey), pos.ToGlobalPosition(),

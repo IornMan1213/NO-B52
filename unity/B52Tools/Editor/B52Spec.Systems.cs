@@ -276,7 +276,7 @@ namespace B52Tools
                     var mc = es.GetComponent<MeshCollider>(); if (mc) Object.DestroyImmediate(mc);
                     var box = es.gameObject.AddComponent<BoxCollider>();
                     box.size = new Vector3(0.5f, 0.9f, 0.5f); box.center = new Vector3(0f, 0.45f, 0f);
-                    box.sharedMaterial = AssetDatabase.LoadAssetAtPath<PhysicMaterial>(DoNotShip + "/PhysicMaterial/Metal_PLACEHOLDER.physicMaterial");
+                    box.sharedMaterial = B52Builder.MetalMaterial();
                 }
             }
             Note("Systems spec: gear, surfaces, flaps, tanks, bay doors, sensors, defensive systems, power, autopilot, fly-by-wire, crew");

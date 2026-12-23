@@ -70,7 +70,7 @@ namespace B52Tools
             SetN(par, "levelBias", 0f);                           // not read by the game
             SetN(par, "hoverTiltFactor", 0f);
             foreach (var pid in new[] { "collectivePID", "hoverPID", "tiltPID" }) Set(par, pid, p => p.vector3Value = Vector3.zero);   // not a VTOL
-            foreach (var f in new[] { "takeoffMusic", "liveries", "StandardLoadouts", "airfoils", "loadouts" }) B52DonorAudit.Chose(par, f);   // the game's HUD and music; set in MakeDefinition
+            foreach (var f in new[] { "takeoffMusic", "liveries", "StandardLoadouts", "airfoils", "loadouts", "DefaultPlayerLoadout" }) B52DonorAudit.Chose(par, f);   // the game's HUD and music; set in MakeDefinition
         }
     }
 }
