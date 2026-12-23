@@ -8,52 +8,53 @@ nor is runtime state the game sets itself at spawn (ids, hit points, speed, g, f
 
 ## Summary
 
-- Components taken from the donor (copied, moved across or cloned): **193**; settings in them: 17266, of which **2739 still at the donor's value** (16%).
+- Components taken from the donor (copied, moved across or cloned): **209**; settings in them: 18010, of which **3068 still at the donor's value** (17%).
 - Game components the builder added fresh (B-52 values throughout): 1 (Airbrake x1).
-- Aircraft parameters: copied from the donor's; 1 of 193 settings still at the donor's value.
-- Aircraft definition: copied from the donor's; 4 of 50 settings still at the donor's value.
-- Game assets used: 45 (below).
+- Aircraft parameters: copied from the donor's; 3 of 239 settings still at the donor's value.
+- Aircraft definition: copied from the donor's; 11 of 57 settings still at the donor's value.
+- Game assets used: 56 (below).
 
 ## By component type
 
 | Component | Count | Settings | Still donor | How |
 |---|---|---|---|---|
 | ParticleSystem | 20 | 12160 | 2432 | copied, cloned, moved |
-| ParticleSystemRenderer | 20 | 1523 | 307 | copied, cloned, moved |
+| ParticleSystemRenderer | 20 | 1643 | 331 | copied, cloned, moved |
+| AudioSource | 40 | 920 | 161 | copied, moved, cloned |
+| Turbofan | 8 | 328 | 76 | cloned |
+| JetNozzle | 8 | 208 | 32 | cloned |
+| Aircraft | 1 | 33 | 13 | copied |
+| Pilot | 5 | 65 | 10 | moved, cloned |
+| LandingGear | 6 | 210 | 6 | copied |
+| HighLiftDevice | 4 | 80 | 4 | copied |
+| Rigidbody | 1 | 15 | 1 | copied |
+| RadarJammer | 1 | 11 | 1 | copied |
+| AutopilotPlane | 1 | 11 | 1 | copied |
 | NetworkIdentity | 1 | 10 | 0 | copied |
-| Aircraft | 1 | 22 | 0 | copied |
-| Rigidbody | 1 | 15 | 0 | copied |
 | SetGlobalParticles | 1 | 1 | 0 | copied |
 | FlareEjector | 1 | 13 | 0 | copied |
-| RadarJammer | 1 | 10 | 0 | copied |
 | TargetDetector | 1 | 9 | 0 | copied |
-| AeroPart | 28 | 982 | 0 | copied |
+| AeroPart | 28 | 1036 | 0 | copied |
 | PowerSupply | 1 | 8 | 0 | copied |
-| AudioSource | 25 | 550 | 0 | copied, cloned |
 | AircraftNetworkTransform | 1 | 2 | 0 | copied |
 | NavLights | 1 | 7 | 0 | copied |
 | VaporEffect | 1 | 33 | 0 | copied |
-| AutopilotPlane | 1 | 13 | 0 | copied |
 | ControlsFilter | 1 | 45 | 0 | copied |
-| WeaponManager | 1 | 123 | 0 | copied |
+| WeaponManager | 1 | 130 | 0 | copied |
 | Cockpit | 1 | 30 | 0 | copied |
+| TacScreenAudioSource | 1 | 0 | 0 | moved |
 | CapsuleCollider | 13 | 130 | 0 | moved, cloned |
-| Pilot | 5 | 60 | 0 | moved, cloned |
-| Animator | 5 | 60 | 0 | moved, cloned |
-| SkinnedMeshRenderer | 5 | 220 | 0 | moved, cloned |
+| Animator | 5 | 65 | 0 | moved, cloned |
+| SkinnedMeshRenderer | 5 | 255 | 0 | moved, cloned |
 | Radar | 1 | 17 | 0 | copied |
 | TargetCam | 1 | 3 | 0 | copied |
 | RadarLocator | 1 | 2 | 0 | copied |
-| LandingGear | 6 | 204 | 0 | copied |
 | FuelTank | 11 | 176 | 0 | copied |
 | ControlSurface | 7 | 112 | 0 | copied |
-| HighLiftDevice | 4 | 76 | 0 | copied |
-| Turbofan | 8 | 248 | 0 | cloned |
-| JetNozzle | 8 | 184 | 0 | cloned |
 | MeshFilter | 2 | 2 | 0 | moved |
-| MeshRenderer | 2 | 76 | 0 | moved |
-| Light | 2 | 108 | 0 | moved |
-| UniversalAdditionalLightData | 2 | 22 | 0 | moved |
+| MeshRenderer | 2 | 90 | 0 | moved |
+| Light | 2 | 114 | 0 | moved |
+| UniversalAdditionalLightData | 2 | 26 | 0 | moved |
 | BayDoor | 2 | 10 | 0 | copied |
 
 ## Donor values, component by component
@@ -66,99 +67,101 @@ copied from (root); 0 of 30 settings still the donor's.
 
 ### AeroPart: `fuselage_F`
 
-copied from fuselage_F; 0 of 36 settings still the donor's.
+copied from fuselage_F; 0 of 38 settings still the donor's.
 
 ### AeroPart: `fuselage_F/cockpit`
 
-copied from fuselage_F/fuselage_FF/cockpit; 0 of 36 settings still the donor's.
+copied from fuselage_F/fuselage_FF/cockpit; 0 of 38 settings still the donor's.
 
 ### AeroPart: `fuselage_R`
 
-copied from fuselage_R; 0 of 36 settings still the donor's.
+copied from fuselage_R; 0 of 38 settings still the donor's.
 
 ### AeroPart: `fuselage_R/hstab_L`
 
-copied from wingroot_L/engines_L/nozzles_L; 0 of 35 settings still the donor's.
+copied from wingroot_L/engines_L/nozzles_L; 0 of 37 settings still the donor's.
 
 ### AeroPart: `fuselage_R/hstab_L/elevator_L`
 
-copied from wingroot_L/engines_L/nozzles_L/elevator_L; 0 of 35 settings still the donor's.
+copied from wingroot_L/engines_L/nozzles_L/elevator_L; 0 of 37 settings still the donor's.
 
 ### AeroPart: `fuselage_R/hstab_R`
 
-copied from wingroot_R/engines_R/nozzles_R; 0 of 35 settings still the donor's.
+copied from wingroot_R/engines_R/nozzles_R; 0 of 37 settings still the donor's.
 
 ### AeroPart: `fuselage_R/hstab_R/elevator_R`
 
-copied from wingroot_R/engines_R/nozzles_R/elevator_R; 0 of 35 settings still the donor's.
+copied from wingroot_R/engines_R/nozzles_R/elevator_R; 0 of 37 settings still the donor's.
 
 ### AeroPart: `fuselage_R/tail`
 
-copied from fuselage_R/tail; 0 of 35 settings still the donor's.
+copied from fuselage_R/tail; 0 of 37 settings still the donor's.
 
 ### AeroPart: `fuselage_R/tail/rudder`
 
-copied from wingroot_L/engines_L/rudder_L; 0 of 35 settings still the donor's.
+copied from wingroot_L/engines_L/rudder_L; 0 of 37 settings still the donor's.
 
 ### AeroPart: `wingroot_L`
 
-copied from wingroot_L; 0 of 35 settings still the donor's.
+copied from wingroot_L; 0 of 37 settings still the donor's.
 
 ### AeroPart: 2: `wingroot_L/flap1_L`, `wingroot_L/wing1_L/flap2_L`
 
-copied from wingroot_L/wing1_L/flap_L; 0 of 35 settings still the donor's.
+copied from wingroot_L/wing1_L/flap_L; 0 of 37 settings still the donor's.
 
 ### AeroPart: `wingroot_L/wing1_L`
 
-copied from wingroot_L/wing1_L; 0 of 35 settings still the donor's.
+copied from wingroot_L/wing1_L; 0 of 37 settings still the donor's.
 
 ### AeroPart: 2: `wingroot_L/wing1_L/pod1_L`, `wingroot_L/wing1_L/wing2_L/pod2_L`
 
-copied from wingroot_L/engines_L; 0 of 36 settings still the donor's.
+copied from wingroot_L/engines_L; 0 of 38 settings still the donor's.
 
 ### AeroPart: `wingroot_L/wing1_L/spoilers_L`
 
-copied from wingroot_L/wing1_L/wing2_L/aileron_L; 0 of 35 settings still the donor's.
+copied from wingroot_L/wing1_L/wing2_L/aileron_L; 0 of 37 settings still the donor's.
 
 ### AeroPart: `wingroot_L/wing1_L/wing2_L`
 
-copied from wingroot_L/wing1_L/wing2_L; 0 of 35 settings still the donor's.
+copied from wingroot_L/wing1_L/wing2_L; 0 of 37 settings still the donor's.
 
 ### AeroPart: `wingroot_L/wing1_L/wing2_L/wingtip_L`
 
-copied from wingroot_L/wing1_L/wing2_L/wingtip_L; 0 of 35 settings still the donor's.
+copied from wingroot_L/wing1_L/wing2_L/wingtip_L; 0 of 37 settings still the donor's.
 
 ### AeroPart: `wingroot_R`
 
-copied from wingroot_R; 0 of 35 settings still the donor's.
+copied from wingroot_R; 0 of 37 settings still the donor's.
 
 ### AeroPart: 2: `wingroot_R/flap1_R`, `wingroot_R/wing1_R/flap2_R`
 
-copied from wingroot_R/wing1_R/flap_R; 0 of 35 settings still the donor's.
+copied from wingroot_R/wing1_R/flap_R; 0 of 37 settings still the donor's.
 
 ### AeroPart: `wingroot_R/wing1_R`
 
-copied from wingroot_R/wing1_R; 0 of 35 settings still the donor's.
+copied from wingroot_R/wing1_R; 0 of 37 settings still the donor's.
 
 ### AeroPart: 2: `wingroot_R/wing1_R/pod1_R`, `wingroot_R/wing1_R/wing2_R/pod2_R`
 
-copied from wingroot_R/engines_R; 0 of 36 settings still the donor's.
+copied from wingroot_R/engines_R; 0 of 38 settings still the donor's.
 
 ### AeroPart: `wingroot_R/wing1_R/spoilers_R`
 
-copied from wingroot_R/wing1_R/wing2_R/aileron_R; 0 of 35 settings still the donor's.
+copied from wingroot_R/wing1_R/wing2_R/aileron_R; 0 of 37 settings still the donor's.
 
 ### AeroPart: `wingroot_R/wing1_R/wing2_R`
 
-copied from wingroot_R/wing1_R/wing2_R; 0 of 35 settings still the donor's.
+copied from wingroot_R/wing1_R/wing2_R; 0 of 37 settings still the donor's.
 
 ### AeroPart: `wingroot_R/wing1_R/wing2_R/wingtip_R`
 
-copied from wingroot_R/wing1_R/wing2_R/wingtip_R; 0 of 35 settings still the donor's.
+copied from wingroot_R/wing1_R/wing2_R/wingtip_R; 0 of 37 settings still the donor's.
 
 ### Aircraft: ``
 
-copied from (root); 0 of 22 settings still the donor's.
+copied from (root); 13 of 33 settings still the donor's.
+
+`unitAI`, `loadout._mounts.Array.size`, `cockpitWarningLights`, `distantAudio`, `useDirectionalAudio`, `turbineAirInteriorSound`, `turbineAirExteriorSound`, `turbineAirBasePitch`, `turbineAirPitchRange`, `flightSoundVolume`, `nozzles.Array.size`, `intakeFacing`, `exhaustFacing`
 
 ### AircraftNetworkTransform: ``
 
@@ -166,43 +169,57 @@ copied from (root); 0 of 2 settings still the donor's.
 
 ### Animator: 3: `fuselage_F/cockpit/EWO/pilot`, `fuselage_F/cockpit/RadarNav/pilot`, `fuselage_F/cockpit/Navigator/pilot`
 
-cloned from fuselage_F/fuselage_FF/cockpit/WSO/pilot; 0 of 12 settings still the donor's.
+cloned from fuselage_F/fuselage_FF/cockpit/WSO/pilot; 0 of 13 settings still the donor's.
 
 ### Animator: `fuselage_F/cockpit/Pilot/pilot`
 
-moved from fuselage_F/fuselage_FF/cockpit/Pilot/pilot; 0 of 12 settings still the donor's.
+moved from fuselage_F/fuselage_FF/cockpit/Pilot/pilot; 0 of 13 settings still the donor's.
 
 ### Animator: `fuselage_F/cockpit/WSO/pilot`
 
-moved from fuselage_F/fuselage_FF/cockpit/WSO/pilot; 0 of 12 settings still the donor's.
+moved from fuselage_F/fuselage_FF/cockpit/WSO/pilot; 0 of 13 settings still the donor's.
 
 ### AudioSource: ``
 
-copied from (root); 0 of 22 settings still the donor's.
+copied from (root); 0 of 23 settings still the donor's.
+
+### AudioSource: 6: `AircraftAudio`, `AircraftAudio`, `AircraftAudio`, `AircraftAudio`, `AircraftAudio`, `AircraftAudio`
+
+moved from AircraftAudio; 23 of 23 settings still the donor's.
+
+`OutputAudioMixerGroup`, `m_audioClip`, `m_Resource`, `m_PlayOnAwake`, `m_Volume`, `m_Pitch`, `Loop`, `Mute`, `Spatialize`, `SpatializePostEffects`, `Priority`, `DopplerLevel`, `MinDistance`, `MaxDistance`, `Pan2D`, `rolloffMode`, `BypassEffects`, `BypassListenerEffects`, `BypassReverbZones`, `rolloffCustomCurve`, `panLevelCustomCurve`, `spreadCustomCurve`, `reverbZoneMixCustomCurve`
 
 ### AudioSource: 2: `bayDoorHinge_L1/bayDoorHinge_L2/bayDoor_RL_fx`, `bayDoorHinge_R1/bayDoorHinge_R2/bayDoor_RL_fx`
 
-copied from fuselage_R/bayDoorHinge_RL1/bayDoorHinge_RL2/bayDoor_RL; 0 of 22 settings still the donor's.
+copied from fuselage_R/bayDoorHinge_RL1/bayDoorHinge_RL2/bayDoor_RL; 0 of 23 settings still the donor's.
+
+### AudioSource: `fuselage_F/cockpit/cockpit_int/TacScreenAudioSource`
+
+moved from fuselage_F/fuselage_FF/cockpit/cockpit_int/TacScreenAudioSource; 23 of 23 settings still the donor's.
+
+`OutputAudioMixerGroup`, `m_audioClip`, `m_Resource`, `m_PlayOnAwake`, `m_Volume`, `m_Pitch`, `Loop`, `Mute`, `Spatialize`, `SpatializePostEffects`, `Priority`, `DopplerLevel`, `MinDistance`, `MaxDistance`, `Pan2D`, `rolloffMode`, `BypassEffects`, `BypassListenerEffects`, `BypassReverbZones`, `rolloffCustomCurve`, `panLevelCustomCurve`, `spreadCustomCurve`, `reverbZoneMixCustomCurve`
 
 ### AudioSource: 4: `fuselage_F/gearHinge_FL/gear_FL_sprung/gear_FL_swivel/gear_unsprung_FL/wheel_LR_fx`, `fuselage_F/gearHinge_FR/gear_FR_sprung/gear_FR_swivel/gear_unsprung_FR/wheel_LR_fx`, `gearHinge_RL/gear_RL_sprung/gear_RL_swivel/gear_unsprung_RL/wheel_LR_fx`, `gearHinge_RR/gear_RR_sprung/gear_RR_swivel/gear_unsprung_RR/wheel_LR_fx`
 
-copied from gearbay_L/gearMount_L/gearHinge_L/gear_L/gear_unsprung_L/bogey/wheel_LR; 0 of 22 settings still the donor's.
+copied from gearbay_L/gearMount_L/gearHinge_L/gear_L/gear_unsprung_L/bogey/wheel_LR; 0 of 23 settings still the donor's.
 
 ### AudioSource: 8: `wingroot_L/wing1_L/pod1_L/engine3`, `wingroot_L/wing1_L/pod1_L/engine4`, `wingroot_L/wing1_L/wing2_L/pod2_L/engine1`, `wingroot_L/wing1_L/wing2_L/pod2_L/engine2`, `wingroot_R/wing1_R/pod1_R/engine5`, `wingroot_R/wing1_R/pod1_R/engine6`, `wingroot_R/wing1_R/wing2_R/pod2_R/engine7`, `wingroot_R/wing1_R/wing2_R/pod2_R/engine8`
 
-cloned from wingroot_L/engines_L/engine1; 0 of 22 settings still the donor's.
+cloned from wingroot_L/engines_L/engine1; 0 of 23 settings still the donor's.
 
-### AudioSource: 8: `wingroot_L/wing1_L/pod1_L/nozzle3`, `wingroot_L/wing1_L/pod1_L/nozzle4`, `wingroot_L/wing1_L/wing2_L/pod2_L/nozzle1`, `wingroot_L/wing1_L/wing2_L/pod2_L/nozzle2`, `wingroot_R/wing1_R/pod1_R/nozzle5`, `wingroot_R/wing1_R/pod1_R/nozzle6`, `wingroot_R/wing1_R/wing2_R/pod2_R/nozzle7`, `wingroot_R/wing1_R/wing2_R/pod2_R/nozzle8`
+### AudioSource: 16: `wingroot_L/wing1_L/pod1_L/nozzle3`, `wingroot_L/wing1_L/pod1_L/nozzle3`, `wingroot_L/wing1_L/pod1_L/nozzle4`, `wingroot_L/wing1_L/pod1_L/nozzle4`, `wingroot_L/wing1_L/wing2_L/pod2_L/nozzle1`, `wingroot_L/wing1_L/wing2_L/pod2_L/nozzle1`, `wingroot_L/wing1_L/wing2_L/pod2_L/nozzle2`, `wingroot_L/wing1_L/wing2_L/pod2_L/nozzle2`, `wingroot_R/wing1_R/pod1_R/nozzle5`, `wingroot_R/wing1_R/pod1_R/nozzle5`, `wingroot_R/wing1_R/pod1_R/nozzle6`, `wingroot_R/wing1_R/pod1_R/nozzle6`, `wingroot_R/wing1_R/wing2_R/pod2_R/nozzle7`, `wingroot_R/wing1_R/wing2_R/pod2_R/nozzle7`, `wingroot_R/wing1_R/wing2_R/pod2_R/nozzle8`, `wingroot_R/wing1_R/wing2_R/pod2_R/nozzle8`
 
-cloned from wingroot_L/engines_L/nozzles_L/nozzle1; 0 of 22 settings still the donor's.
+cloned from wingroot_L/engines_L/nozzles_L/nozzle1; 0 of 23 settings still the donor's.
 
 ### AudioSource: 2: `wingroot_L/wing1_L/wing2_L/wingtip_L/gearMount_OL/gearHinge_OL/gear_OL_sprung/gear_OL_swivel/gear_unsprung_OL/wheel_F_fx`, `wingroot_R/wing1_R/wing2_R/wingtip_R/gearMount_OR/gearHinge_OR/gear_OR_sprung/gear_OR_swivel/gear_unsprung_OR/wheel_F_fx`
 
-copied from gearhinge_F/gear_F/gear_unsprung_F/wheel_F; 0 of 22 settings still the donor's.
+copied from gearhinge_F/gear_F/gear_unsprung_F/wheel_F; 0 of 23 settings still the donor's.
 
 ### AutopilotPlane: `fuselage_F/cockpit`
 
-copied from fuselage_F/fuselage_FF/cockpit; 0 of 13 settings still the donor's.
+copied from fuselage_F/fuselage_FF/cockpit; 1 of 11 settings still the donor's.
+
+`bankLimit`
 
 ### BayDoor: 2: `bayDoorHinge_L1/bayDoorHinge_L2`, `bayDoorHinge_R1/bayDoorHinge_R2`
 
@@ -294,31 +311,41 @@ copied from wingroot_R/wing1_R/wing2_R; 0 of 16 settings still the donor's.
 
 ### HighLiftDevice: 2: `wingroot_L/flap1_L`, `wingroot_L/wing1_L/flap2_L`
 
-copied from wingroot_L/wing1_L/flap_L; 0 of 19 settings still the donor's.
+copied from wingroot_L/wing1_L/flap_L; 1 of 20 settings still the donor's.
+
+`highThrottleLimitPosition`
 
 ### HighLiftDevice: 2: `wingroot_R/flap1_R`, `wingroot_R/wing1_R/flap2_R`
 
-copied from wingroot_R/wing1_R/flap_R; 0 of 19 settings still the donor's.
+copied from wingroot_R/wing1_R/flap_R; 1 of 20 settings still the donor's.
+
+`highThrottleLimitPosition`
 
 ### JetNozzle: 8: `wingroot_L/wing1_L/pod1_L/nozzle3`, `wingroot_L/wing1_L/pod1_L/nozzle4`, `wingroot_L/wing1_L/wing2_L/pod2_L/nozzle1`, `wingroot_L/wing1_L/wing2_L/pod2_L/nozzle2`, `wingroot_R/wing1_R/pod1_R/nozzle5`, `wingroot_R/wing1_R/pod1_R/nozzle6`, `wingroot_R/wing1_R/wing2_R/pod2_R/nozzle7`, `wingroot_R/wing1_R/wing2_R/pod2_R/nozzle8`
 
-cloned from wingroot_L/engines_L/nozzles_L/nozzle1; 0 of 23 settings still the donor's.
+cloned from wingroot_L/engines_L/nozzles_L/nozzle1; 4 of 26 settings still the donor's.
+
+`thrustAudioVolume`, `camFacing`, `thrustRatio`, `rpmRatio`
 
 ### LandingGear: 4: `fuselage_F/gearHinge_FL/gear_FL_sprung`, `fuselage_F/gearHinge_FR/gear_FR_sprung`, `gearHinge_RL/gear_RL_sprung`, `gearHinge_RR/gear_RR_sprung`
 
-copied from gearbay_L/gearMount_L/gearHinge_L/gear_L; 0 of 34 settings still the donor's.
+copied from gearbay_L/gearMount_L/gearHinge_L/gear_L; 1 of 35 settings still the donor's.
+
+`hingeBaseAngles`
 
 ### LandingGear: 2: `wingroot_L/wing1_L/wing2_L/wingtip_L/gearMount_OL/gearHinge_OL/gear_OL_sprung`, `wingroot_R/wing1_R/wing2_R/wingtip_R/gearMount_OR/gearHinge_OR/gear_OR_sprung`
 
-copied from gearhinge_F/gear_F; 0 of 34 settings still the donor's.
+copied from gearhinge_F/gear_F; 1 of 35 settings still the donor's.
+
+`hingeBaseAngles`
 
 ### Light: `wingroot_L/wing1_L/wing2_L/wingtip_L/navlight_L/navlight_L_effects`
 
-moved from wingroot_L/wing1_L/wing2_L/wingtip_L/navlight_L/navlight_L_effects; 0 of 54 settings still the donor's.
+moved from wingroot_L/wing1_L/wing2_L/wingtip_L/navlight_L/navlight_L_effects; 0 of 57 settings still the donor's.
 
 ### Light: `wingroot_R/wing1_R/wing2_R/wingtip_R/navlight_R/navlight_R_effects`
 
-moved from wingroot_R/wing1_R/wing2_R/wingtip_R/navlight_R/navlight_R_effects; 0 of 54 settings still the donor's.
+moved from wingroot_R/wing1_R/wing2_R/wingtip_R/navlight_R/navlight_R_effects; 0 of 57 settings still the donor's.
 
 ### MeshFilter: `wingroot_L/wing1_L/wing2_L/wingtip_L/navlight_L`
 
@@ -330,11 +357,11 @@ moved from wingroot_R/wing1_R/wing2_R/wingtip_R/navlight_R; 0 of 1 settings stil
 
 ### MeshRenderer: `wingroot_L/wing1_L/wing2_L/wingtip_L/navlight_L`
 
-moved from wingroot_L/wing1_L/wing2_L/wingtip_L/navlight_L; 0 of 38 settings still the donor's.
+moved from wingroot_L/wing1_L/wing2_L/wingtip_L/navlight_L; 0 of 45 settings still the donor's.
 
 ### MeshRenderer: `wingroot_R/wing1_R/wing2_R/wingtip_R/navlight_R`
 
-moved from wingroot_R/wing1_R/wing2_R/wingtip_R/navlight_R; 0 of 38 settings still the donor's.
+moved from wingroot_R/wing1_R/wing2_R/wingtip_R/navlight_R; 0 of 45 settings still the donor's.
 
 ### NavLights: ``
 
@@ -390,59 +417,65 @@ moved from wingroot_R/wing1_R/wing2_R/wingtip_R/wingtipvortex_R; 608 of 608 sett
 
 ### ParticleSystemRenderer: `contactSparks`
 
-moved from contactSparks; 76 of 76 settings still the donor's.
+moved from contactSparks; 82 of 82 settings still the donor's.
 
-`m_CastShadows`, `m_ReceiveShadows`, `m_DynamicOccludee`, `m_StaticShadowCaster`, `m_MotionVectors`, `m_LightProbeUsage`, `m_ReflectionProbeUsage`, `m_RayTracingMode`, `m_RayTraceProcedural`, `m_RenderingLayerMask`, `m_RendererPriority`, `m_LightmapIndex`, `m_LightmapIndexDynamic`, `m_LightmapTilingOffset`, `m_LightmapTilingOffsetDynamic`, `m_Materials.Array.size`, `m_Materials[]`, `m_StaticBatchInfo.firstSubMesh`, `m_StaticBatchInfo.subMeshCount`, `m_StaticBatchRoot`, `m_ProbeAnchor`, `m_LightProbeVolumeOverride`, `m_ScaleInLightmap`, `m_ReceiveGI`, `m_PreserveUVs`, `m_IgnoreNormalsForChartDetection`, `m_ImportantGI`, `m_StitchLightmapSeams`, `m_SelectedEditorRenderState`, `m_MinimumChartSize`, `m_AutoUVMaxDistance`, `m_AutoUVMaxAngle`, `m_LightmapParameters`, `m_SortingLayerID`, `m_SortingLayer`, `m_SortingOrder`, `m_RenderMode`, `m_MeshDistribution`, `m_SortMode`, `m_MinParticleSize`, `m_MaxParticleSize`, `m_CameraVelocityScale`, `m_VelocityScale`, `m_LengthScale`, `m_SortingFudge`, `m_NormalDirection`, `m_ShadowBias`, `m_RenderAlignment`, `m_Pivot`, `m_Flip`, `m_EnableGPUInstancing`, `m_ApplyActiveColorSpace`, `m_AllowRoll`, `m_FreeformStretching`, `m_RotateWithStretchDirection`, `m_UseCustomVertexStreams`, `m_VertexStreams.Array.size`, `m_VertexStreams[] x4`, `m_UseCustomTrailVertexStreams`, `m_TrailVertexStreams.Array.size`, `m_TrailVertexStreams[] x4`, `m_Mesh`, `m_Mesh1`, `m_Mesh2`, `m_Mesh3`, `m_MeshWeighting`, `m_MeshWeighting1`, `m_MeshWeighting2`, `m_MeshWeighting3`, `m_MaskInteraction`
+`m_CastShadows`, `m_ReceiveShadows`, `m_DynamicOccludee`, `m_StaticShadowCaster`, `m_MotionVectors`, `m_LightProbeUsage`, `m_ReflectionProbeUsage`, `m_RayTracingMode`, `m_RayTraceProcedural`, `m_RayTracingAccelStructBuildFlagsOverride`, `m_RayTracingAccelStructBuildFlags`, `m_SmallMeshCulling`, `m_ForceMeshLod`, `m_MeshLodSelectionBias`, `m_RenderingLayerMask`, `m_RendererPriority`, `m_LightmapIndex`, `m_LightmapIndexDynamic`, `m_LightmapTilingOffset`, `m_LightmapTilingOffsetDynamic`, `m_Materials.Array.size`, `m_Materials[]`, `m_StaticBatchInfo.firstSubMesh`, `m_StaticBatchInfo.subMeshCount`, `m_StaticBatchRoot`, `m_ProbeAnchor`, `m_LightProbeVolumeOverride`, `m_ScaleInLightmap`, `m_ReceiveGI`, `m_PreserveUVs`, `m_IgnoreNormalsForChartDetection`, `m_ImportantGI`, `m_StitchLightmapSeams`, `m_SelectedEditorRenderState`, `m_MinimumChartSize`, `m_AutoUVMaxDistance`, `m_AutoUVMaxAngle`, `m_LightmapParameters`, `m_GlobalIlluminationMeshLod`, `m_SortingLayerID`, `m_SortingLayer`, `m_SortingOrder`, `m_MaskInteraction`, `m_RenderMode`, `m_MeshDistribution`, `m_SortMode`, `m_MinParticleSize`, `m_MaxParticleSize`, `m_CameraVelocityScale`, `m_VelocityScale`, `m_LengthScale`, `m_SortingFudge`, `m_NormalDirection`, `m_ShadowBias`, `m_RenderAlignment`, `m_Pivot`, `m_Flip`, `m_EnableGPUInstancing`, `m_ApplyActiveColorSpace`, `m_AllowRoll`, `m_FreeformStretching`, `m_RotateWithStretchDirection`, `m_UseCustomVertexStreams`, `m_VertexStreams.Array.size`, `m_VertexStreams[] x4`, `m_UseCustomTrailVertexStreams`, `m_TrailVertexStreams.Array.size`, `m_TrailVertexStreams[] x4`, `m_Mesh`, `m_Mesh1`, `m_Mesh2`, `m_Mesh3`, `m_MeshWeighting`, `m_MeshWeighting1`, `m_MeshWeighting2`, `m_MeshWeighting3`
 
 ### ParticleSystemRenderer: 4: `fuselage_F/gearHinge_FL/gear_FL_sprung/gear_FL_swivel/gear_unsprung_FL/wheel_LF_fx`, `fuselage_F/gearHinge_FR/gear_FR_sprung/gear_FR_swivel/gear_unsprung_FR/wheel_LF_fx`, `gearHinge_RL/gear_RL_sprung/gear_RL_swivel/gear_unsprung_RL/wheel_LF_fx`, `gearHinge_RR/gear_RR_sprung/gear_RR_swivel/gear_unsprung_RR/wheel_LF_fx`
 
-copied from gearbay_L/gearMount_L/gearHinge_L/gear_L/gear_unsprung_L/bogey/wheel_LF; 0 of 76 settings still the donor's.
+copied from gearbay_L/gearMount_L/gearHinge_L/gear_L/gear_unsprung_L/bogey/wheel_LF; 0 of 82 settings still the donor's.
 
 ### ParticleSystemRenderer: `vaporCone`
 
-moved from vaporCone; 77 of 77 settings still the donor's.
+moved from vaporCone; 83 of 83 settings still the donor's.
 
-`m_CastShadows`, `m_ReceiveShadows`, `m_DynamicOccludee`, `m_StaticShadowCaster`, `m_MotionVectors`, `m_LightProbeUsage`, `m_ReflectionProbeUsage`, `m_RayTracingMode`, `m_RayTraceProcedural`, `m_RenderingLayerMask`, `m_RendererPriority`, `m_LightmapIndex`, `m_LightmapIndexDynamic`, `m_LightmapTilingOffset`, `m_LightmapTilingOffsetDynamic`, `m_Materials.Array.size`, `m_Materials[]`, `m_StaticBatchInfo.firstSubMesh`, `m_StaticBatchInfo.subMeshCount`, `m_StaticBatchRoot`, `m_ProbeAnchor`, `m_LightProbeVolumeOverride`, `m_ScaleInLightmap`, `m_ReceiveGI`, `m_PreserveUVs`, `m_IgnoreNormalsForChartDetection`, `m_ImportantGI`, `m_StitchLightmapSeams`, `m_SelectedEditorRenderState`, `m_MinimumChartSize`, `m_AutoUVMaxDistance`, `m_AutoUVMaxAngle`, `m_LightmapParameters`, `m_SortingLayerID`, `m_SortingLayer`, `m_SortingOrder`, `m_RenderMode`, `m_MeshDistribution`, `m_SortMode`, `m_MinParticleSize`, `m_MaxParticleSize`, `m_CameraVelocityScale`, `m_VelocityScale`, `m_LengthScale`, `m_SortingFudge`, `m_NormalDirection`, `m_ShadowBias`, `m_RenderAlignment`, `m_Pivot`, `m_Flip`, `m_EnableGPUInstancing`, `m_ApplyActiveColorSpace`, `m_AllowRoll`, `m_FreeformStretching`, `m_RotateWithStretchDirection`, `m_UseCustomVertexStreams`, `m_VertexStreams.Array.size`, `m_VertexStreams[] x5`, `m_UseCustomTrailVertexStreams`, `m_TrailVertexStreams.Array.size`, `m_TrailVertexStreams[] x4`, `m_Mesh`, `m_Mesh1`, `m_Mesh2`, `m_Mesh3`, `m_MeshWeighting`, `m_MeshWeighting1`, `m_MeshWeighting2`, `m_MeshWeighting3`, `m_MaskInteraction`
+`m_CastShadows`, `m_ReceiveShadows`, `m_DynamicOccludee`, `m_StaticShadowCaster`, `m_MotionVectors`, `m_LightProbeUsage`, `m_ReflectionProbeUsage`, `m_RayTracingMode`, `m_RayTraceProcedural`, `m_RayTracingAccelStructBuildFlagsOverride`, `m_RayTracingAccelStructBuildFlags`, `m_SmallMeshCulling`, `m_ForceMeshLod`, `m_MeshLodSelectionBias`, `m_RenderingLayerMask`, `m_RendererPriority`, `m_LightmapIndex`, `m_LightmapIndexDynamic`, `m_LightmapTilingOffset`, `m_LightmapTilingOffsetDynamic`, `m_Materials.Array.size`, `m_Materials[]`, `m_StaticBatchInfo.firstSubMesh`, `m_StaticBatchInfo.subMeshCount`, `m_StaticBatchRoot`, `m_ProbeAnchor`, `m_LightProbeVolumeOverride`, `m_ScaleInLightmap`, `m_ReceiveGI`, `m_PreserveUVs`, `m_IgnoreNormalsForChartDetection`, `m_ImportantGI`, `m_StitchLightmapSeams`, `m_SelectedEditorRenderState`, `m_MinimumChartSize`, `m_AutoUVMaxDistance`, `m_AutoUVMaxAngle`, `m_LightmapParameters`, `m_GlobalIlluminationMeshLod`, `m_SortingLayerID`, `m_SortingLayer`, `m_SortingOrder`, `m_MaskInteraction`, `m_RenderMode`, `m_MeshDistribution`, `m_SortMode`, `m_MinParticleSize`, `m_MaxParticleSize`, `m_CameraVelocityScale`, `m_VelocityScale`, `m_LengthScale`, `m_SortingFudge`, `m_NormalDirection`, `m_ShadowBias`, `m_RenderAlignment`, `m_Pivot`, `m_Flip`, `m_EnableGPUInstancing`, `m_ApplyActiveColorSpace`, `m_AllowRoll`, `m_FreeformStretching`, `m_RotateWithStretchDirection`, `m_UseCustomVertexStreams`, `m_VertexStreams.Array.size`, `m_VertexStreams[] x5`, `m_UseCustomTrailVertexStreams`, `m_TrailVertexStreams.Array.size`, `m_TrailVertexStreams[] x4`, `m_Mesh`, `m_Mesh1`, `m_Mesh2`, `m_Mesh3`, `m_MeshWeighting`, `m_MeshWeighting1`, `m_MeshWeighting2`, `m_MeshWeighting3`
 
 ### ParticleSystemRenderer: 8: `wingroot_L/wing1_L/pod1_L/nozzle3/heat_haze_1`, `wingroot_L/wing1_L/pod1_L/nozzle4/heat_haze_1`, `wingroot_L/wing1_L/wing2_L/pod2_L/nozzle1/heat_haze_1`, `wingroot_L/wing1_L/wing2_L/pod2_L/nozzle2/heat_haze_1`, `wingroot_R/wing1_R/pod1_R/nozzle5/heat_haze_1`, `wingroot_R/wing1_R/pod1_R/nozzle6/heat_haze_1`, `wingroot_R/wing1_R/wing2_R/pod2_R/nozzle7/heat_haze_1`, `wingroot_R/wing1_R/wing2_R/pod2_R/nozzle8/heat_haze_1`
 
-cloned from wingroot_L/engines_L/nozzles_L/nozzle1/heat_haze_1; 0 of 76 settings still the donor's.
+cloned from wingroot_L/engines_L/nozzles_L/nozzle1/heat_haze_1; 0 of 82 settings still the donor's.
 
 ### ParticleSystemRenderer: 2: `wingroot_L/wing1_L/wing2_L/wingtip_L/gearMount_OL/gearHinge_OL/gear_OL_sprung/gear_OL_swivel/gear_unsprung_OL/wheel_F_fx`, `wingroot_R/wing1_R/wing2_R/wingtip_R/gearMount_OR/gearHinge_OR/gear_OR_sprung/gear_OR_swivel/gear_unsprung_OR/wheel_F_fx`
 
-copied from gearhinge_F/gear_F/gear_unsprung_F/wheel_F; 0 of 76 settings still the donor's.
+copied from gearhinge_F/gear_F/gear_unsprung_F/wheel_F; 0 of 82 settings still the donor's.
 
 ### ParticleSystemRenderer: `wingroot_L/wing1_L/wing2_L/wingtip_L/navlight_L/navlight_L_effects`
 
-moved from wingroot_L/wing1_L/wing2_L/wingtip_L/navlight_L/navlight_L_effects; 0 of 76 settings still the donor's.
+moved from wingroot_L/wing1_L/wing2_L/wingtip_L/navlight_L/navlight_L_effects; 0 of 82 settings still the donor's.
 
 ### ParticleSystemRenderer: `wingroot_L/wing1_L/wing2_L/wingtip_L/wingtipvortex_L`
 
-moved from wingroot_L/wing1_L/wing2_L/wingtip_L/wingtipvortex_L; 77 of 77 settings still the donor's.
+moved from wingroot_L/wing1_L/wing2_L/wingtip_L/wingtipvortex_L; 83 of 83 settings still the donor's.
 
-`m_CastShadows`, `m_ReceiveShadows`, `m_DynamicOccludee`, `m_StaticShadowCaster`, `m_MotionVectors`, `m_LightProbeUsage`, `m_ReflectionProbeUsage`, `m_RayTracingMode`, `m_RayTraceProcedural`, `m_RenderingLayerMask`, `m_RendererPriority`, `m_LightmapIndex`, `m_LightmapIndexDynamic`, `m_LightmapTilingOffset`, `m_LightmapTilingOffsetDynamic`, `m_Materials.Array.size`, `m_Materials[] x2`, `m_StaticBatchInfo.firstSubMesh`, `m_StaticBatchInfo.subMeshCount`, `m_StaticBatchRoot`, `m_ProbeAnchor`, `m_LightProbeVolumeOverride`, `m_ScaleInLightmap`, `m_ReceiveGI`, `m_PreserveUVs`, `m_IgnoreNormalsForChartDetection`, `m_ImportantGI`, `m_StitchLightmapSeams`, `m_SelectedEditorRenderState`, `m_MinimumChartSize`, `m_AutoUVMaxDistance`, `m_AutoUVMaxAngle`, `m_LightmapParameters`, `m_SortingLayerID`, `m_SortingLayer`, `m_SortingOrder`, `m_RenderMode`, `m_MeshDistribution`, `m_SortMode`, `m_MinParticleSize`, `m_MaxParticleSize`, `m_CameraVelocityScale`, `m_VelocityScale`, `m_LengthScale`, `m_SortingFudge`, `m_NormalDirection`, `m_ShadowBias`, `m_RenderAlignment`, `m_Pivot`, `m_Flip`, `m_EnableGPUInstancing`, `m_ApplyActiveColorSpace`, `m_AllowRoll`, `m_FreeformStretching`, `m_RotateWithStretchDirection`, `m_UseCustomVertexStreams`, `m_VertexStreams.Array.size`, `m_VertexStreams[] x4`, `m_UseCustomTrailVertexStreams`, `m_TrailVertexStreams.Array.size`, `m_TrailVertexStreams[] x4`, `m_Mesh`, `m_Mesh1`, `m_Mesh2`, `m_Mesh3`, `m_MeshWeighting`, `m_MeshWeighting1`, `m_MeshWeighting2`, `m_MeshWeighting3`, `m_MaskInteraction`
+`m_CastShadows`, `m_ReceiveShadows`, `m_DynamicOccludee`, `m_StaticShadowCaster`, `m_MotionVectors`, `m_LightProbeUsage`, `m_ReflectionProbeUsage`, `m_RayTracingMode`, `m_RayTraceProcedural`, `m_RayTracingAccelStructBuildFlagsOverride`, `m_RayTracingAccelStructBuildFlags`, `m_SmallMeshCulling`, `m_ForceMeshLod`, `m_MeshLodSelectionBias`, `m_RenderingLayerMask`, `m_RendererPriority`, `m_LightmapIndex`, `m_LightmapIndexDynamic`, `m_LightmapTilingOffset`, `m_LightmapTilingOffsetDynamic`, `m_Materials.Array.size`, `m_Materials[] x2`, `m_StaticBatchInfo.firstSubMesh`, `m_StaticBatchInfo.subMeshCount`, `m_StaticBatchRoot`, `m_ProbeAnchor`, `m_LightProbeVolumeOverride`, `m_ScaleInLightmap`, `m_ReceiveGI`, `m_PreserveUVs`, `m_IgnoreNormalsForChartDetection`, `m_ImportantGI`, `m_StitchLightmapSeams`, `m_SelectedEditorRenderState`, `m_MinimumChartSize`, `m_AutoUVMaxDistance`, `m_AutoUVMaxAngle`, `m_LightmapParameters`, `m_GlobalIlluminationMeshLod`, `m_SortingLayerID`, `m_SortingLayer`, `m_SortingOrder`, `m_MaskInteraction`, `m_RenderMode`, `m_MeshDistribution`, `m_SortMode`, `m_MinParticleSize`, `m_MaxParticleSize`, `m_CameraVelocityScale`, `m_VelocityScale`, `m_LengthScale`, `m_SortingFudge`, `m_NormalDirection`, `m_ShadowBias`, `m_RenderAlignment`, `m_Pivot`, `m_Flip`, `m_EnableGPUInstancing`, `m_ApplyActiveColorSpace`, `m_AllowRoll`, `m_FreeformStretching`, `m_RotateWithStretchDirection`, `m_UseCustomVertexStreams`, `m_VertexStreams.Array.size`, `m_VertexStreams[] x4`, `m_UseCustomTrailVertexStreams`, `m_TrailVertexStreams.Array.size`, `m_TrailVertexStreams[] x4`, `m_Mesh`, `m_Mesh1`, `m_Mesh2`, `m_Mesh3`, `m_MeshWeighting`, `m_MeshWeighting1`, `m_MeshWeighting2`, `m_MeshWeighting3`
 
 ### ParticleSystemRenderer: `wingroot_R/wing1_R/wing2_R/wingtip_R/navlight_R/navlight_R_effects`
 
-moved from wingroot_R/wing1_R/wing2_R/wingtip_R/navlight_R/navlight_R_effects; 0 of 76 settings still the donor's.
+moved from wingroot_R/wing1_R/wing2_R/wingtip_R/navlight_R/navlight_R_effects; 0 of 82 settings still the donor's.
 
 ### ParticleSystemRenderer: `wingroot_R/wing1_R/wing2_R/wingtip_R/wingtipvortex_R`
 
-moved from wingroot_R/wing1_R/wing2_R/wingtip_R/wingtipvortex_R; 77 of 77 settings still the donor's.
+moved from wingroot_R/wing1_R/wing2_R/wingtip_R/wingtipvortex_R; 83 of 83 settings still the donor's.
 
-`m_CastShadows`, `m_ReceiveShadows`, `m_DynamicOccludee`, `m_StaticShadowCaster`, `m_MotionVectors`, `m_LightProbeUsage`, `m_ReflectionProbeUsage`, `m_RayTracingMode`, `m_RayTraceProcedural`, `m_RenderingLayerMask`, `m_RendererPriority`, `m_LightmapIndex`, `m_LightmapIndexDynamic`, `m_LightmapTilingOffset`, `m_LightmapTilingOffsetDynamic`, `m_Materials.Array.size`, `m_Materials[] x2`, `m_StaticBatchInfo.firstSubMesh`, `m_StaticBatchInfo.subMeshCount`, `m_StaticBatchRoot`, `m_ProbeAnchor`, `m_LightProbeVolumeOverride`, `m_ScaleInLightmap`, `m_ReceiveGI`, `m_PreserveUVs`, `m_IgnoreNormalsForChartDetection`, `m_ImportantGI`, `m_StitchLightmapSeams`, `m_SelectedEditorRenderState`, `m_MinimumChartSize`, `m_AutoUVMaxDistance`, `m_AutoUVMaxAngle`, `m_LightmapParameters`, `m_SortingLayerID`, `m_SortingLayer`, `m_SortingOrder`, `m_RenderMode`, `m_MeshDistribution`, `m_SortMode`, `m_MinParticleSize`, `m_MaxParticleSize`, `m_CameraVelocityScale`, `m_VelocityScale`, `m_LengthScale`, `m_SortingFudge`, `m_NormalDirection`, `m_ShadowBias`, `m_RenderAlignment`, `m_Pivot`, `m_Flip`, `m_EnableGPUInstancing`, `m_ApplyActiveColorSpace`, `m_AllowRoll`, `m_FreeformStretching`, `m_RotateWithStretchDirection`, `m_UseCustomVertexStreams`, `m_VertexStreams.Array.size`, `m_VertexStreams[] x4`, `m_UseCustomTrailVertexStreams`, `m_TrailVertexStreams.Array.size`, `m_TrailVertexStreams[] x4`, `m_Mesh`, `m_Mesh1`, `m_Mesh2`, `m_Mesh3`, `m_MeshWeighting`, `m_MeshWeighting1`, `m_MeshWeighting2`, `m_MeshWeighting3`, `m_MaskInteraction`
+`m_CastShadows`, `m_ReceiveShadows`, `m_DynamicOccludee`, `m_StaticShadowCaster`, `m_MotionVectors`, `m_LightProbeUsage`, `m_ReflectionProbeUsage`, `m_RayTracingMode`, `m_RayTraceProcedural`, `m_RayTracingAccelStructBuildFlagsOverride`, `m_RayTracingAccelStructBuildFlags`, `m_SmallMeshCulling`, `m_ForceMeshLod`, `m_MeshLodSelectionBias`, `m_RenderingLayerMask`, `m_RendererPriority`, `m_LightmapIndex`, `m_LightmapIndexDynamic`, `m_LightmapTilingOffset`, `m_LightmapTilingOffsetDynamic`, `m_Materials.Array.size`, `m_Materials[] x2`, `m_StaticBatchInfo.firstSubMesh`, `m_StaticBatchInfo.subMeshCount`, `m_StaticBatchRoot`, `m_ProbeAnchor`, `m_LightProbeVolumeOverride`, `m_ScaleInLightmap`, `m_ReceiveGI`, `m_PreserveUVs`, `m_IgnoreNormalsForChartDetection`, `m_ImportantGI`, `m_StitchLightmapSeams`, `m_SelectedEditorRenderState`, `m_MinimumChartSize`, `m_AutoUVMaxDistance`, `m_AutoUVMaxAngle`, `m_LightmapParameters`, `m_GlobalIlluminationMeshLod`, `m_SortingLayerID`, `m_SortingLayer`, `m_SortingOrder`, `m_MaskInteraction`, `m_RenderMode`, `m_MeshDistribution`, `m_SortMode`, `m_MinParticleSize`, `m_MaxParticleSize`, `m_CameraVelocityScale`, `m_VelocityScale`, `m_LengthScale`, `m_SortingFudge`, `m_NormalDirection`, `m_ShadowBias`, `m_RenderAlignment`, `m_Pivot`, `m_Flip`, `m_EnableGPUInstancing`, `m_ApplyActiveColorSpace`, `m_AllowRoll`, `m_FreeformStretching`, `m_RotateWithStretchDirection`, `m_UseCustomVertexStreams`, `m_VertexStreams.Array.size`, `m_VertexStreams[] x4`, `m_UseCustomTrailVertexStreams`, `m_TrailVertexStreams.Array.size`, `m_TrailVertexStreams[] x4`, `m_Mesh`, `m_Mesh1`, `m_Mesh2`, `m_Mesh3`, `m_MeshWeighting`, `m_MeshWeighting1`, `m_MeshWeighting2`, `m_MeshWeighting3`
 
 ### Pilot: 3: `fuselage_F/cockpit/EWO`, `fuselage_F/cockpit/RadarNav`, `fuselage_F/cockpit/Navigator`
 
-cloned from fuselage_F/fuselage_FF/cockpit/WSO; 0 of 12 settings still the donor's.
+cloned from fuselage_F/fuselage_FF/cockpit/WSO; 2 of 13 settings still the donor's.
+
+`category`, `escapePoint`
 
 ### Pilot: `fuselage_F/cockpit/Pilot`
 
-moved from fuselage_F/fuselage_FF/cockpit/Pilot; 0 of 12 settings still the donor's.
+moved from fuselage_F/fuselage_FF/cockpit/Pilot; 2 of 13 settings still the donor's.
+
+`category`, `escapePoint`
 
 ### Pilot: `fuselage_F/cockpit/WSO`
 
-moved from fuselage_F/fuselage_FF/cockpit/WSO; 0 of 12 settings still the donor's.
+moved from fuselage_F/fuselage_FF/cockpit/WSO; 2 of 13 settings still the donor's.
+
+`category`, `escapePoint`
 
 ### PowerSupply: ``
 
@@ -454,7 +487,9 @@ copied from fuselage_F/fuselage_FF/nose; 0 of 17 settings still the donor's.
 
 ### RadarJammer: ``
 
-copied from (root); 0 of 10 settings still the donor's.
+copied from (root); 1 of 11 settings still the donor's.
+
+`extraGenPower`
 
 ### RadarLocator: `fuselage_F/cockpit/nose_sensors`
 
@@ -462,7 +497,9 @@ copied from fuselage_F/fuselage_FF/nose; 0 of 2 settings still the donor's.
 
 ### Rigidbody: ``
 
-copied from (root); 0 of 15 settings still the donor's.
+copied from (root); 1 of 15 settings still the donor's.
+
+`m_LinearDamping`
 
 ### SetGlobalParticles: ``
 
@@ -470,15 +507,19 @@ copied from (root); 0 of 1 settings still the donor's.
 
 ### SkinnedMeshRenderer: 3: `fuselage_F/cockpit/EWO/pilot/pilot`, `fuselage_F/cockpit/RadarNav/pilot/pilot`, `fuselage_F/cockpit/Navigator/pilot/pilot`
 
-cloned from fuselage_F/fuselage_FF/cockpit/WSO/pilot/pilot; 0 of 44 settings still the donor's.
+cloned from fuselage_F/fuselage_FF/cockpit/WSO/pilot/pilot; 0 of 51 settings still the donor's.
 
 ### SkinnedMeshRenderer: `fuselage_F/cockpit/Pilot/pilot/pilot`
 
-moved from fuselage_F/fuselage_FF/cockpit/Pilot/pilot/pilot; 0 of 44 settings still the donor's.
+moved from fuselage_F/fuselage_FF/cockpit/Pilot/pilot/pilot; 0 of 51 settings still the donor's.
 
 ### SkinnedMeshRenderer: `fuselage_F/cockpit/WSO/pilot/pilot`
 
-moved from fuselage_F/fuselage_FF/cockpit/WSO/pilot/pilot; 0 of 44 settings still the donor's.
+moved from fuselage_F/fuselage_FF/cockpit/WSO/pilot/pilot; 0 of 51 settings still the donor's.
+
+### TacScreenAudioSource: `fuselage_F/cockpit/cockpit_int/TacScreenAudioSource`
+
+moved from fuselage_F/fuselage_FF/cockpit/cockpit_int/TacScreenAudioSource; 0 of 0 settings still the donor's.
 
 ### TargetCam: `fuselage_F/cockpit/nose_sensors`
 
@@ -488,17 +529,25 @@ copied from fuselage_F/fuselage_FF/nose; 0 of 3 settings still the donor's.
 
 copied from (root); 0 of 9 settings still the donor's.
 
-### Turbofan: 8: `wingroot_L/wing1_L/pod1_L/engine3`, `wingroot_L/wing1_L/pod1_L/engine4`, `wingroot_L/wing1_L/wing2_L/pod2_L/engine1`, `wingroot_L/wing1_L/wing2_L/pod2_L/engine2`, `wingroot_R/wing1_R/pod1_R/engine5`, `wingroot_R/wing1_R/pod1_R/engine6`, `wingroot_R/wing1_R/wing2_R/pod2_R/engine7`, `wingroot_R/wing1_R/wing2_R/pod2_R/engine8`
+### Turbofan: 4: `wingroot_L/wing1_L/pod1_L/engine3`, `wingroot_L/wing1_L/wing2_L/pod2_L/engine1`, `wingroot_R/wing1_R/pod1_R/engine5`, `wingroot_R/wing1_R/wing2_R/pod2_R/engine7`
 
-cloned from wingroot_L/engines_L/engine1; 0 of 31 settings still the donor's.
+cloned from wingroot_L/engines_L/engine1; 10 of 41 settings still the donor's.
+
+`interiorSpoolSound`, `exteriorSpoolSound`, `turbineAudioBasePitch`, `turbineAudioPitchRange`, `turbineAudioVolume`, `rotators.Array.size`, `reverseThrustEfficiency`, `reverseThrustRate`, `reverseThrustTransform`, `reverseThrustAnimators.Array.size`
+
+### Turbofan: 4: `wingroot_L/wing1_L/pod1_L/engine4`, `wingroot_L/wing1_L/wing2_L/pod2_L/engine2`, `wingroot_R/wing1_R/pod1_R/engine6`, `wingroot_R/wing1_R/wing2_R/pod2_R/engine8`
+
+cloned from wingroot_L/engines_L/engine1; 9 of 41 settings still the donor's.
+
+`interiorSpoolSound`, `exteriorSpoolSound`, `turbineAudioBasePitch`, `turbineAudioPitchRange`, `rotators.Array.size`, `reverseThrustEfficiency`, `reverseThrustRate`, `reverseThrustTransform`, `reverseThrustAnimators.Array.size`
 
 ### UniversalAdditionalLightData: `wingroot_L/wing1_L/wing2_L/wingtip_L/navlight_L/navlight_L_effects`
 
-moved from wingroot_L/wing1_L/wing2_L/wingtip_L/navlight_L/navlight_L_effects; 0 of 11 settings still the donor's.
+moved from wingroot_L/wing1_L/wing2_L/wingtip_L/navlight_L/navlight_L_effects; 0 of 13 settings still the donor's.
 
 ### UniversalAdditionalLightData: `wingroot_R/wing1_R/wing2_R/wingtip_R/navlight_R/navlight_R_effects`
 
-moved from wingroot_R/wing1_R/wing2_R/wingtip_R/navlight_R/navlight_R_effects; 0 of 11 settings still the donor's.
+moved from wingroot_R/wing1_R/wing2_R/wingtip_R/navlight_R/navlight_R_effects; 0 of 13 settings still the donor's.
 
 ### VaporEffect: ``
 
@@ -506,19 +555,19 @@ copied from (root); 0 of 33 settings still the donor's.
 
 ### WeaponManager: `fuselage_F/cockpit`
 
-copied from fuselage_F/fuselage_FF/cockpit; 0 of 123 settings still the donor's.
+copied from fuselage_F/fuselage_FF/cockpit; 0 of 130 settings still the donor's.
 
 ## Aircraft parameters: donor values
 
-1 of 193 settings still the donor's.
+3 of 239 settings still the donor's.
 
-`turningRadius`
+`physicalHUDExtras`, `turningRadius`, `lowFuelThreshold`
 
 ## Aircraft definition: donor values
 
-4 of 50 settings still the donor's.
+11 of 57 settings still the donor's.
 
-`typeIdentity.surface`, `typeIdentity.air`, `typeIdentity.missile`, `roleIdentity.antiSurface`
+`typeIdentity.surface`, `typeIdentity.air`, `typeIdentity.missile`, `roleIdentity.antiSurface`, `leadershipPriority`, `positionOrder`, `WorkshopTag`, `RichPresenceOverride`, `impactTolerance`, `IgnoreSubmergeDamage`, `ShowInEncyclopedia`
 
 ## Game assets used
 
@@ -526,23 +575,34 @@ Blueprinter swaps these placeholders for the game's own assets at load. Some are
 starting fastBomber1 / FastBomber1); the rest are shared by the game's aircraft.
 
 - **AnimatorController: PilotController**: pilot (Animator)
-- **AudioClip: bulletImpact1**: B52 (AeroPart); cockpit (AeroPart); elevator_L (AeroPart); elevator_R (AeroPart); flap1_L (AeroPart); flap1_R (AeroPart); and 22 more
+- **AudioClip: bulletImpact_interior**: B52 (AeroPart); cockpit (AeroPart); elevator_L (AeroPart); elevator_R (AeroPart); flap1_L (AeroPart); flap1_R (AeroPart); and 22 more
 - **AudioClip: canopyJettison**: cockpit (AeroPart)
 - **AudioClip: capacitor**: B52 (AudioSource)
 - **AudioClip: engine1Fire**: engine1 (Turbofan); engine2 (Turbofan); engine3 (Turbofan); engine4 (Turbofan); engine5 (Turbofan); engine6 (Turbofan); and 2 more
 - **AudioClip: flare1**: B52 (FlareEjector)
 - **AudioClip: gearfold**: gear_FL_sprung (LandingGear); gear_FR_sprung (LandingGear); gear_OL_sprung (LandingGear); gear_OR_sprung (LandingGear); gear_RL_sprung (LandingGear); gear_RR_sprung (LandingGear)
 - **AudioClip: jammer**: B52 (RadarJammer)
-- **AudioClip: jet_thrust**: nozzle1 (AudioSource); nozzle2 (AudioSource); nozzle3 (AudioSource); nozzle4 (AudioSource); nozzle5 (AudioSource); nozzle6 (AudioSource); and 2 more
+- **AudioClip: Jet_Beef1_Turbine**: engine1 (AudioSource); engine2 (AudioSource); engine3 (AudioSource); engine4 (AudioSource); engine5 (AudioSource); engine6 (AudioSource); and 2 more
+- **AudioClip: Jet_Beef1_Turbine_Air**: B52 (Aircraft)
+- **AudioClip: Jet_Beef2_Afterburner_Distant**: AircraftAudio (AudioSource)
+- **AudioClip: Jet_Beef2_Exhaust_Low**: AircraftAudio (AudioSource)
+- **AudioClip: Jet_Beef2_Turbine_Air_Cockpit**: AircraftAudio (AudioSource); B52 (Aircraft)
+- **AudioClip: Jet_Big_Turbine**: engine1 (Turbofan); engine2 (Turbofan); engine3 (Turbofan); engine4 (Turbofan); engine5 (Turbofan); engine6 (Turbofan); and 2 more
+- **AudioClip: Jet_Boris_Exhaust_High**: AircraftAudio (AudioSource)
+- **AudioClip: Jet_Boris_Turbine_Cockpit**: engine1 (Turbofan); engine2 (Turbofan); engine3 (Turbofan); engine4 (Turbofan); engine5 (Turbofan); engine6 (Turbofan); and 2 more
+- **AudioClip: Jet_Bougie_Afterburner**: nozzle1 (AudioSource); nozzle2 (AudioSource); nozzle3 (AudioSource); nozzle4 (AudioSource); nozzle5 (AudioSource); nozzle6 (AudioSource); and 2 more
+- **AudioClip: Jet_Common_Afterburner_Distant**: nozzle1 (AudioSource); nozzle2 (AudioSource); nozzle3 (AudioSource); nozzle4 (AudioSource); nozzle5 (AudioSource); nozzle6 (AudioSource); and 2 more
+- **AudioClip: Jet_Common2_Turbine**: engine1 (AudioSource); engine2 (AudioSource); engine3 (AudioSource); engine4 (AudioSource); engine5 (AudioSource); engine6 (AudioSource); and 2 more
+- **AudioClip: Jet_Dark_Distant_Front**: AircraftAudio (AudioSource)
+- **AudioClip: Jet_Dark_Front**: AircraftAudio (AudioSource)
 - **AudioClip: latch1**: gear_FL_sprung (LandingGear); gear_FR_sprung (LandingGear); gear_OL_sprung (LandingGear); gear_OR_sprung (LandingGear); gear_RL_sprung (LandingGear); gear_RR_sprung (LandingGear)
 - **AudioClip: metal_tear1**: elevator_L (AeroPart); elevator_R (AeroPart); flap1_L (AeroPart); flap1_R (AeroPart); flap2_L (AeroPart); flap2_R (AeroPart); and 21 more
 - **AudioClip: RampSmallCloseStop**: bayDoor_RL_fx (AudioSource)
-- **AudioClip: revoker_turbine**: engine1 (AudioSource); engine2 (AudioSource); engine3 (AudioSource); engine4 (AudioSource); engine5 (AudioSource); engine6 (AudioSource); and 2 more
 - **AudioClip: runway scrape**: B52 (Aircraft)
 - **AudioClip: weaponBayClose050s**: bayDoorHinge_L2 (BayDoor); bayDoorHinge_R2 (BayDoor)
 - **AudioClip: weaponBayOpen050s**: bayDoorHinge_L2 (BayDoor); bayDoorHinge_R2 (BayDoor)
 - **AudioClip: wheelRollingRoad**: wheel_F_fx (AudioSource); wheel_LR_fx (AudioSource)
-- **AudioMixerController: MasterAudioMixer**: B52 (AudioSource); bayDoor_RL_fx (AudioSource); engine1 (AudioSource); engine2 (AudioSource); engine3 (AudioSource); engine4 (AudioSource); and 14 more
+- **AudioMixerController: MasterAudioMixer**: AircraftAudio (AudioSource); B52 (AudioSource); bayDoor_RL_fx (AudioSource); engine1 (AudioSource); engine2 (AudioSource); engine3 (AudioSource); and 16 more
 - **Avatar: pilotAvatar**: pilot (Animator)
 - **GameObject: fire_med**: tank_B52 (FuelTank); tank_fuselage_F (FuelTank); tank_fuselage_R (FuelTank); tank_wing1_L (FuelTank); tank_wing1_R (FuelTank); tank_wing2_L (FuelTank); and 5 more
 - **GameObject: fireball_large**: tank_B52 (FuelTank); tank_fuselage_F (FuelTank); tank_fuselage_R (FuelTank)
@@ -567,6 +627,6 @@ starting fastBomber1 / FastBomber1); the rest are shared by the game's aircraft.
 - **Material: sparks**: contactSparks (ParticleSystemRenderer)
 - **Mesh: pilot**: pilot (SkinnedMeshRenderer)
 - **MonoBehaviour: FastBomber1**: B52 (Aircraft)
-- **PhysicMaterial: Metal**: B52 (MeshCollider); cockpit (MeshCollider); EjectionSeat (BoxCollider); elevator_L (MeshCollider); elevator_R (MeshCollider); flap1_L (MeshCollider); and 23 more
+- **PhysicsMaterial: Metal**: B52 (MeshCollider); cockpit (MeshCollider); EjectionSeat (BoxCollider); elevator_L (MeshCollider); elevator_R (MeshCollider); flap1_L (MeshCollider); and 23 more
 - **Sprite: weaponicon_flares**: B52 (FlareEjector)
 - **Sprite: weaponicon_radarJammer**: B52 (RadarJammer)

@@ -53,13 +53,19 @@ fi
 
 if [[ "$MODE" == all || "$MODE" == --from-fbx ]]; then
   link_unity_sources
-  unity_prepare
-  step "Unity prefab" "" unity_run B52Tools.B52Builder.Build "$LOGS/unity_prefab_editor.log"
-  grep -E "error CS" "$LOGS/unity_prefab_editor.log" | head -5 || true
+  if unity6; then                 # game 0.35 on: prefab and bundle in one run (see unity6_job in tools/env.sh)
+    step "Unity 6 prefab and mod bundle" "" unity6_job B52Tools.B52Builder.BuildAllAndExit "$LOGS/unity6_editor.log"
+    MOD_LOG="$LOGS/unity6_editor.log"
+  else
+    unity_prepare
+    step "Unity prefab" "" unity_run B52Tools.B52Builder.Build "$LOGS/unity_prefab_editor.log"
+    grep -E "error CS" "$LOGS/unity_prefab_editor.log" | head -5 || true
+    MOD_LOG="$LOGS/unity_mod_editor.log"
+  fi
   grep -E "FAILED|Saved|Hardpoints|Materials|Livery targets" "$B52_UNITY_PROJECT/B52Build.log" || true
   [ -f "$B52_UNITY_PROJECT/B52DonorAudit.md" ] && cp "$B52_UNITY_PROJECT/B52DonorAudit.md" docs/DONOR_AUDIT.md && grep -m1 "Components taken from the donor" docs/DONOR_AUDIT.md
-  step "Unity mod bundle" "" unity_run B52Tools.B52Builder.BuildMod "$LOGS/unity_mod_editor.log"
-  grep -E "\[Blueprinter\] (Built|Missing)|\[B52\] mod built" "$LOGS/unity_mod_editor.log" || true
+  unity6 || step "Unity mod bundle" "" unity_run B52Tools.B52Builder.BuildMod "$MOD_LOG"
+  grep -E "\[Blueprinter\] (Built|Missing)|\[B52\] mod built" "$MOD_LOG" || true
   ls -la build/*.nobp
 fi
 

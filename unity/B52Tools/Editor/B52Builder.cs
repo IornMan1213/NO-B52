@@ -423,6 +423,14 @@ namespace B52Tools
             // Root-level effect objects
             foreach (var n in new[] { "vaporCone", "CoM", "contactSparks", "downwash", "aimTarget", "weaponBay_forward", "weaponBay_combined" })
                 Move(n, ourRoot);
+            // Game 0.35: the aircraft's flight sounds (Aircraft.turbineAirAudio, intake and exhaust air, with
+            // useDirectionalAudio), six sources on one object at the donor's origin. The game reads them without a
+            // check, so they come along with Aircraft's references to them (0.34's donor has none).
+            if (Find(tmplRoot, "AircraftAudio"))
+            {
+                Move("AircraftAudio", ourRoot);
+                Find(ourRoot, "AircraftAudio").localPosition = Vector3.zero;
+            }
             var cockpit = Find(ourRoot, "cockpit");
             foreach (var n in new[] { "WSO", "Pilot" })
                 Move(n, cockpit);
@@ -1187,6 +1195,14 @@ namespace B52Tools
                 if (tacMesh) Object.DestroyImmediate(tacMesh);
                 var tacFilter = tac.GetComponent<MeshFilter>();
                 if (tacFilter) Object.DestroyImmediate(tacFilter);
+            }
+            // Game 0.35: the tactical screen's own sound source (TacScreenAudioSource); a cockpit without one skips the
+            // start-up sequence and leaves the HUD's start-up box on screen. At our centre display. (Not in 0.34.)
+            var tacAudio = Find(tmplRoot, "TacScreenAudioSource");
+            if (tacAudio)
+            {
+                tacAudio.SetParent(ci, true);
+                if (scr) tacAudio.position = scr.position;
             }
 
             // Aircraft renderer lists: interior vs exterior. In cockpit view the game hides every exterior renderer
@@ -2024,6 +2040,17 @@ namespace B52Tools
         }
         // tools/build_all.sh sets B52_BUILD_DIR to the repo's build/ folder; otherwise build/ inside the Unity project.
         static string BuildDir => System.Environment.GetEnvironmentVariable("B52_BUILD_DIR") ?? System.IO.Path.GetFullPath("build");
+
+        /// <summary>Unity 6 (game 0.35 on): the prefab and the mod in one run. Unity 6 starts without the game's code, so
+        /// GameCodeJob (the project's Assets/Editor/Setup35) puts it back, reloads, and then calls this
+        /// (NO_JOB=B52Tools.B52Builder.BuildAllAndExit); there is no -quit, so this ends the editor itself.</summary>
+        public static void BuildAllAndExit()
+        {
+            int code = 0;
+            try { Build(); BuildMod(); }
+            catch (Exception e) { Debug.LogException(e); code = 1; }
+            EditorApplication.Exit(code);
+        }
 
         public static void BuildMod()
         {

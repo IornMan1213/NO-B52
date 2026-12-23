@@ -8,7 +8,7 @@ airframe numbers with the B-52J modernisation: F130 engines, an AESA radar and a
 
 ## Quick start
 1. Install [BepInEx 5](https://docs.bepinex.dev/articles/user_guide/installation/index.html) and
-   [Blueprinter](https://github.com/nikkorap/NOBlueprinter-Releases/releases/latest) 2.1.1 or newer.
+   [Blueprinter](https://github.com/nikkorap/NOBlueprinter-Releases/releases/latest) 2.2.1 or newer (game 0.35).
 2. Download `B-52J-Stratofortress_<version>.zip` from [Releases](https://github.com/IornMan1213/NO-B52/releases).
 3. Delete any older `B-52J Stratofortress_*.nobp` from `BepInEx/plugins` (or the old `B-52J_Stratofortress` folder),
    make a folder `Nuclear Option/BepInEx/plugins/B52J/` and extract the zip into it. You should have the `.nobp`
@@ -93,6 +93,7 @@ In `BepInEx/config/com.ironman1213.b52systems.cfg` (or in-game with the BepInEx 
 ## Compatibility
 | B-52J | Nuclear Option | Blueprinter | BepInEx |
 |---|---|---|---|
+| 0.9.2 (pre-release) | 0.35 | 2.2.1 | 5.4.23.6 |
 | 0.9.1 (pre-release) | 0.34.3 (also tested on 0.34.6) | 2.1.1 | 5.4.23 |
 | 0.9.0 (pre-release) | 0.34.3 | 2.0.1 or newer (tested on 2.1.1) | 5.4.23 |
 
@@ -106,7 +107,8 @@ Blueprinter Editor (prefab, weapons, `.nobp`) → the BepInEx plugin. It runs on
    [Sketchfab](https://sketchfab.com/3d-models/boeing-b-52-stratofortress-38b0c64bd552431394efa8625d7f5144) and unzip
    it into `source_assets/bohmerang/source_blend/` (you get `source/B-52.blend` and `textures/`). It is not in this
    repository.
-2. Set up a Blueprinter Editor Unity project (2022.3.62f2) for the B-52; see
+2. Set up a Blueprinter Editor Unity project for the B-52: Unity 6000.3.28f1 for game 0.35 (2022.3.62f2 built
+   0.9.1 and older, for game 0.34); see
    [docs/FIELD_NOTE_nuclear-option-custom-aircraft.md](docs/FIELD_NOTE_nuclear-option-custom-aircraft.md).
 3. Build, install (game closed) and package:
 

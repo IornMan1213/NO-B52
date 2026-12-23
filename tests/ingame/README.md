@@ -107,7 +107,11 @@ Driver commands are listed at the top of each `case` in `NODevDriver/Driver.cs`;
   takes 3 s or less with the nose 6 deg up. One landing per game: run each with `QUIT=1`. 13 Dec: 0.59 m/s at 143 kt
   (155 kt approach), 0.78 m/s at 133 kt (145 kt approach), full pull: sink gone in 1.9 s, nose 9.6 deg up.
 
-Long unattended runs: `LAUNCH=proton bash tests/ingame/run.sh ...` starts the game straight through Proton beside the
+Launching: where the game folder holds the native Linux build (`NuclearOption.x86_64`, game 0.35 on), the runner starts
+it through `run_bepinex.sh`, without Steam. A game that is already running is only driven with `ATTACH=1`: it may be
+someone playing, or another session's tests. `GameDir=...` points the runner at a separate test copy of the game.
+
+Long unattended runs on the Windows build: `LAUNCH=proton bash tests/ingame/run.sh ...` starts the game straight through Proton beside the
 Steam client instead of through it. Each launch through the Steam client leaves it holding about a dozen more X server
 connections; when the X server runs out (about 256: `ss -x | grep -c X11-unix/X0`) Wine crashes at startup and the
 game freezes on its first screen until Steam is restarted.

@@ -34,6 +34,9 @@ namespace B52Tools
             int n = 0;
             foreach (var a in ourRoot.GetComponentsInChildren<AudioSource>(true))
             {
+                // Game 0.35's flight sounds and tactical-screen source (MoveSubsystems, WireCockpit): the game drives
+                // them and its settings (ranges to 8 km) are made for that; kept as the donor's.
+                if (a.gameObject.name == "AircraftAudio" || a.gameObject.name == "TacScreenAudioSource") continue;
                 var clip = a.clip; var mixer = a.outputAudioMixerGroup;
                 EditorUtility.CopySerialized(blank, a);                     // Unity's defaults: nothing of the donor's left
                 var s = SoundFor(a.gameObject.name);

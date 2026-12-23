@@ -2,8 +2,15 @@
 
 Player-facing changes in each release.
 
-## Unreleased
+## 0.9.2 (pre-release)
 
+For game 0.35 ("Cold Front"): rebuilt in Unity 6 against the new game. Needs Blueprinter 2.2.1 or newer. In
+multiplayer, every player needs 0.9.2. Use 0.9.1 only on game 0.34.
+
+- **Works on game 0.35.** 0.9.1 was built for 0.34. On 0.35 its plugin calls game code that no longer exists, and
+  its airframe is joined the way 0.35 now builds flexing wings, so it would sag and flap. 0.9.2 is built on 0.35's
+  own components, keeps the airframe rigid, and its plugin follows 0.35's new break-up of damaged wings: a wing
+  that breaks now comes apart into its sections, as the game's own aircraft do.
 - **Every weapon has its own model, at its real size.** They used the game's munitions, resized. Five are free
   community models from Sketchfab (GBU-31, GBU-12, AGM-86 ALCM/CALCM, AGM-154 JSOW, AGM-158 JASSM/JASSM-ER/LRASM;
   credited in the README); the rest are the mod's own, built to the published dimensions: smooth-shaded bodies with

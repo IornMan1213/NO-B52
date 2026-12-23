@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Shared settings for the build and install scripts (source it; don't run it). Works on Linux and on Windows under
 # Git Bash / MSYS. Override any path with an environment variable of the same name:
-#   BLENDER, UNITY            the tools
+#   BLENDER, UNITY            the tools (UNITY defaults to the Hub's editor of the project's own Unity version)
 #   B52_UNITY_PROJECT       the Blueprinter Editor Unity project the B-52 is built in (its own variable, so a
-#                           BLUEPRINTER_PROJECT set for other mods never points this build at their project)
+#                           BLUEPRINTER_PROJECT set for other mods never points this build at their project).
+#                           Game 0.35 on: a Unity 6 project (6000.3.28f1); game 0.34 and older: Unity 2022.3.62f2.
 #   NO_GAME_DIR               the Nuclear Option install folder (the one holding NuclearOption.exe)
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -15,15 +16,23 @@ esac
 
 if [[ $IS_WIN == 1 ]]; then
   BLENDER="${BLENDER:-/c/Program Files/Blender Foundation/Blender 5.2/blender.exe}"
-  UNITY="${UNITY:-/c/Program Files/Unity/Hub/Editor/2022.3.62f2/Editor/Unity.exe}"
   B52_UNITY_PROJECT="${B52_UNITY_PROJECT:-$HOME/BlueprinterProject/Blueprinter-Editor}"
   NO_GAME_DIR="${NO_GAME_DIR:-/c/Program Files (x86)/Steam/steamapps/common/Nuclear Option}"
 else
   BLENDER="${BLENDER:-$(command -v blender || echo blender)}"
-  UNITY="${UNITY:-$HOME/Unity/Hub/Editor/2022.3.62f2/Editor/Unity}"
+  # the Unity 6 project (game 0.35 on) where there is one, else the 2022.3 one
+  if [[ -z "${B52_UNITY_PROJECT:-}" && -d "$HOME/NuclearOption/Blueprinter-Unity6/Assets" ]]; then
+    B52_UNITY_PROJECT="$HOME/NuclearOption/Blueprinter-Unity6"
+  fi
   B52_UNITY_PROJECT="${B52_UNITY_PROJECT:-$HOME/NuclearOption/Blueprinter-B52}"
   NO_GAME_DIR="${NO_GAME_DIR:-$HOME/.steam/steam/steamapps/common/Nuclear Option}"
 fi
+# The project's Unity version (ProjectSettings/ProjectVersion.txt), and the Hub's editor of that version.
+UNITY_VERSION="$(sed -n 's/^m_EditorVersion: //p' "$B52_UNITY_PROJECT/ProjectSettings/ProjectVersion.txt" 2>/dev/null | tr -d '\r')"
+UNITY_VERSION="${UNITY_VERSION:-2022.3.62f2}"
+if [[ $IS_WIN == 1 ]]; then UNITY="${UNITY:-/c/Program Files/Unity/Hub/Editor/$UNITY_VERSION/Editor/Unity.exe}"
+else UNITY="${UNITY:-$HOME/Unity/Hub/Editor/$UNITY_VERSION/Editor/Unity}"; fi
+unity6() { [[ "$UNITY_VERSION" == 6* ]]; }
 PYTHON="${PYTHON:-$(command -v python3 || command -v python)}"
 LOGS="$ROOT/build/logs"
 
@@ -39,7 +48,7 @@ export B52_GAME_DIR="$(winpath "$NO_GAME_DIR")"
 
 game_running() {
   if [[ $IS_WIN == 1 ]]; then tasklist 2>/dev/null | grep -qi "NuclearOption.exe"
-  else pgrep -f "NuclearOption.exe" >/dev/null 2>&1; fi
+  else pgrep -f "NuclearOption\.(exe|x86_64)" >/dev/null 2>&1; fi   # under Proton, or the native Linux build
 }
 
 # link_dir <target> <link>: make <link> point at <target> (a junction on Windows, a symlink elsewhere).
@@ -104,6 +113,18 @@ unity_batch() {
   return $rc
 }
 unity_run() { unity_batch "$2" -executeMethod "$1"; }
+
+# Unity 6 clears foreign DLLs out of Library/ScriptAssemblies on every start, so without help no game component has
+# a class. The project's GameCodeJob (Assets/Editor/Setup35/GameCodeJob.cs, from the Unity 6 setup in
+# docs/FIELD_NOTE_nuclear-option-custom-aircraft.md) puts the game's code back, reloads the scripts and then calls
+# the method in NO_JOB, which ends the editor itself (no -quit: that would quit before the reload).
+unity6_job() {
+  local log="$2" rc=0
+  NO_JOB="$1" "$UNITY" -batchmode -nographics -projectPath "$(winpath "$B52_UNITY_PROJECT")" -logFile "$(winpath "$log")" \
+    -buildTarget Win64 -executeMethod GameCodeJob.Start || rc=$?
+  cat "$log"
+  return $rc
+}
 
 # Blender in the background; --python-exit-code makes a script exception fail the step.
 blender_run() { "$BLENDER" -b --python-exit-code 1 "$@"; }
