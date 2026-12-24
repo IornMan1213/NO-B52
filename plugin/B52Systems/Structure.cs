@@ -16,7 +16,7 @@ namespace B52Systems
     ///     the lift split the game's aero model really produces (LiftShare, measured clean and slow with flaps down),
     ///     and the ground case (full fuel, no lift) for bending the other way;
     ///   - engine mounts: 4.5 g of the pod's weight plus 1.5 x full thrust;
-    ///   - fuselage sections: 3.0 g of their weight plus what they carry;
+    ///   - fuselage sections: 3.0 g of their weight plus what they carry; the crew compartment 6.0 g (emergency landing);
     ///   - tail surfaces, flaps and spoilers, and the structure carrying them: the air load at the design dive speed
     ///     (400 kt EAS, normal-force coefficient 1.2) x 1.5;
     ///   - negative g at half the positive strength.
@@ -179,7 +179,10 @@ namespace B52Systems
                 var spar = Vector3.ProjectOnPlane(subCentre - rootW, root.up);
                 spar = spar.magnitude > 0.2f ? spar.normalized : root.forward;
                 var bend = Vector3.Cross(root.up, spar).normalized;
-                float nUlt = name.StartsWith("pod") ? 4.5f : 3.0f;
+                // The crew compartment is built for 6 g down, the emergency-landing load its crew is protected for
+                // (as FAR 25.561 asks of an airliner's cabin), not the 3 g manoeuvre load: at 3 g a firm, flat touchdown
+                // on the forward trucks (2.5 m/s, nose 3 deg down, an AI landing on game 0.35) snapped it off at 116%.
+                float nUlt = name.StartsWith("pod") ? 4.5f : name == "cockpit" ? 6.0f : 3.0f;
                 float flightMain = 0;
                 foreach (int c in new[] { 0, 1, 3, 4 })
                     if (Mathf.Abs(Vector3.Dot(cases[c], bend)) > Mathf.Abs(flightMain)) flightMain = Vector3.Dot(cases[c], bend);

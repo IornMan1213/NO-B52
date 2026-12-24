@@ -560,6 +560,22 @@ namespace NODevDriverB52
                     Logger.LogInfo($"  hit {p.name}: hp {before:F0} -> {p.hitPoints:F0}");
                     break;
                 }
+                case "hitto":     // hitto <part> <hp>: blast hits of at most 20 net damage each until the part is down to that hp. Game 0.35
+                                  // (on the host) checks a hit against the break threshold with its damage taken off twice: one big hit
+                                  // breaks a part well above its threshold, small ones don't
+                {
+                    var hud = SceneSingleton<CombatHUD>.i; var ac = hud != null ? hud.aircraft : null;
+                    if (ac == null) { Logger.LogWarning("  no aircraft"); break; }
+                    var a = arg.Split(' ');
+                    var p = FindObjectsOfType<UnitPart>().FirstOrDefault(u => u.parentUnit == ac && u.name == a[0]);
+                    if (p == null) { Logger.LogWarning($"  no part {a[0]}"); break; }
+                    float target = float.Parse(a[1], System.Globalization.CultureInfo.InvariantCulture), before = p.hitPoints;
+                    float tol = Mathf.Max(p.GetArmorProperties().blastTolerance, 0.01f);
+                    for (int i = 0; i < 50 && p.hitPoints > target + 0.5f; i++)
+                        p.TakeDamage(0f, Mathf.Min(20f, p.hitPoints - target) * tol, 1f, 0f, 0f, PersistentID.None);
+                    Logger.LogInfo($"  hitto {p.name}: hp {before:F0} -> {p.hitPoints:F0}");
+                    break;
+                }
                 case "structure":   // structure: the B-52's load and strength left at every part root (B52Systems.Structure)
                 {
                     var hud = SceneSingleton<CombatHUD>.i; var ac = hud != null ? hud.aircraft : null;

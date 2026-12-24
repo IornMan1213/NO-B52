@@ -303,22 +303,37 @@ namespace B52Systems
         // under twice its landing speed, as a B-52 does just after takeoff, and its pattern entry dives toward the
         // glide path: a nimble jet levels off, but a 200 t bomber that pitched down from 215 m was still sinking at
         // 24 m/s when it hit the ground (tests/ingame/b52_ai.txt, 24 Dec). So an AI B-52 holds at least MinHold over the
-        // terrain, and pulls up, wings near level, when the ground is less than PullUpTime away at its sink rate.
-        private const float MinHold = 300f, PullUpTime = 12f, PullUpBelow = 600f, PullUpGamma = 8f, PullUpBank = 10f;
+        // terrain. Following the terrain, the game aims at a point that height over the ground 2 km ahead, wherever the
+        // aim point is: where the ground falls away past the airfield that point was still below the B-52, and a pull-up
+        // aimed above the nose changed nothing. So under MinHold and sinking, terrain following is off and the aim is a
+        // climb straight ahead: gently (LevelGamma, banks to 30 deg), or, with the ground less than PullUpTime away at its
+        // sink rate, hard and wings near level.
+        private const float MinHold = 300f, PullUpTime = 12f, LevelGamma = 3f, PullUpGamma = 8f, LevelBank = 30f, PullUpBank = 10f;
         private static float lastPullUpLog;
 
-        private static void Guard(Aircraft ac, ref GlobalPosition toDestination, ref bool aimVelocity, ref float bankAllowed, bool followTerrain, ref float altitudeHold)
+        // The bank, by speed. Just after takeoff (80 m/s, the landing speed 72) the game lets its AI bank to 90 deg (it
+        // scales the limit by speed over the corner speed, 125), and turning back for the airfield at 50 deg the B-52 was
+        // past its stall speed for that bank (1.25 x) and dropped from 230 m into the ground, nose-up stick and all
+        // (24 Dec). From MinBank at 1.2 x landing speed to MaxManeuverBank at twice it.
+        private const float MinBank = 15f, MaxManeuverBank = 45f;
+
+        private static void Guard(Aircraft ac, ref GlobalPosition toDestination, ref bool aimVelocity, ref float bankAllowed,
+                                  ref bool followTerrain, ref float altitudeHold)
         {
+            float vLand = ac.GetAircraftParameters().landingSpeed;
+            bankAllowed = Mathf.Min(bankAllowed, Mathf.Lerp(MinBank, MaxManeuverBank, Mathf.InverseLerp(1.2f * vLand, 2f * vLand, ac.speed)));
             if (followTerrain && altitudeHold < MinHold) altitudeHold = MinHold;
             float vy = ac.rb != null ? ac.rb.velocity.y : 0f, h = ac.radarAlt;
-            if (h < 3f || h > PullUpBelow || vy > -2f || h / -vy > PullUpTime) return;
+            if (h < 3f || h > MinHold || vy > -1f) return;
             Vector3 track = ac.rb.velocity; track.y = 0f;
             if (track.sqrMagnitude < 100f) return;
             track.Normalize();
+            bool hard = h / -vy < PullUpTime;
+            followTerrain = false;
             aimVelocity = true;
-            bankAllowed = Mathf.Min(bankAllowed, PullUpBank);
-            toDestination = ac.GlobalPosition() + (track + Vector3.up * Mathf.Tan(PullUpGamma * Mathf.Deg2Rad)) * 1000f;
-            if (Time.time - lastPullUpLog > 5f)
+            bankAllowed = Mathf.Min(bankAllowed, hard ? PullUpBank : LevelBank);
+            toDestination = ac.GlobalPosition() + (track + Vector3.up * Mathf.Tan((hard ? PullUpGamma : LevelGamma) * Mathf.Deg2Rad)) * 1000f;
+            if (hard && Time.time - lastPullUpLog > 5f)
             {
                 lastPullUpLog = Time.time;
                 Plugin.Log.LogInfo($"B-52J AI pull-up: {h:F0} m over the ground, sinking {-vy:F1} m/s");
@@ -326,13 +341,13 @@ namespace B52Systems
         }
 
         private static void Prefix(AutopilotPlane __instance, ref GlobalPosition toDestination, ref bool aimVelocity, ref float bankAllowed,
-                                   bool followTerrain, ref float altitudeHold)   // "destination" to game 0.34
+                                   ref bool followTerrain, ref float altitudeHold)   // "destination" to game 0.34
         {
             var me = __instance.aircraft;
             var ac = AiApproach.Approaching;
             bool approach = ac != null && me == ac && (AiApproach.OnFinal || AiApproach.FinalTurn);
             if (!approach && me != null && me.Player == null && Plugin.IsB52(me))
-                Guard(me, ref toDestination, ref aimVelocity, ref bankAllowed, followTerrain, ref altitudeHold);
+                Guard(me, ref toDestination, ref aimVelocity, ref bankAllowed, ref followTerrain, ref altitudeHold);
             if (ac == null || me != ac) return;
             bankAllowed = Mathf.Min(bankAllowed, MaxBank);
             var here = ac.GlobalPosition();

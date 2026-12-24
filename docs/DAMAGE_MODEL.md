@@ -10,7 +10,8 @@ Status, 18 Nov: steps 1 to 9 are built, step 8 now with the internal structure. 
     measured in game both clean and slow with the flaps down (`LiftShare`; re-measure with
     `tests/ingame/b52_loads.txt`). The ground case (full fuel, no lift) gives the strength for bending downward;
   - engine mounts: x 4.5, plus 1.5 x full thrust;
-  - fuselage sections: x 3.0 of what they carry;
+  - fuselage sections: x 3.0 of what they carry; the crew compartment (cockpit) x 6.0, the emergency-landing load
+    its crew is protected for (a firm, flat touchdown at 3 g snapped it off on game 0.35);
   - tail surfaces, flaps and spoilers, and the structure carrying them: a floor, the air load at 400 kt EAS with a
     normal-force coefficient of 1.2, x 1.5;
   - negative g at half the positive strength.

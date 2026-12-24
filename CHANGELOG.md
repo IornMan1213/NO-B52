@@ -68,6 +68,15 @@ multiplayer, every player needs 0.9.2. Use 0.9.1 only on game 0.34.
   button in the config.
 - **Terrain warning.** Game 0.35 gave its jets a terrain warning, a call-out and a cockpit lamp. The B-52 has both:
   the game's call-out, and a lamp along the top of the centre display.
+- **Engines start in 8 s.** Since game 0.35 a jet spawned on the ground starts with its engines off, and they light
+  at the first throttle. The B-52's took 25 s to reach idle, which felt like a broken jet; the game's own take 5 to 7.
+- **AI B-52s no longer fly into the ground after takeoff.** On game 0.35 the AI turns back steeply at takeoff speed
+  and flies low, which stalls a heavy bomber into the ground. AI B-52s now bank gently until they have speed (15 deg
+  near takeoff speed, up to 45 deg at twice the landing speed), stay at least 300 m above the ground, and level off or
+  pull up when they sink toward it.
+- **A firm landing no longer snaps the cockpit off.** The cockpit section was built for 3 g, like the rest of the
+  fuselage, and a flat touchdown at 2.5 m/s on the forward trucks broke it off. It is now built for 6 g, the
+  emergency-landing load a crew compartment is built to protect its crew from.
 - **AI B-52s land.** They used to fly the landing pattern at a fighter's speed (600 km/h and more), porpoise through
   the final turn and dive at the runway. Now they fly the pattern at about 240 kt, line up on the runway centreline
   from well out, follow the glide path with the speedbrake when fast, flare, and touch down gently; after landing they
