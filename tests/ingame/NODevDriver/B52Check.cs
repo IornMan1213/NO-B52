@@ -136,11 +136,44 @@ namespace NODevDriverB52
 
             // SD1: two turbofans per pod, only the first one's turbine loop audible
             var fans = ac.GetComponentsInChildren<Turbofan>(true);
-            var audible = fans.Select(f => typeof(Turbofan).GetField("turbineAudio", Any)?.GetValue(f) as AudioSource)
-                              .Where(a => a != null && a.volume > 0f).ToList();
-            log.LogInfo($"  engines {fans.Length}, audible turbine loops {audible.Count}: pitch {string.Join(", ", audible.Select(a => a.pitch.ToString("F2")))}");
-            test(fans.Length == 8 && audible.Count == 4 && audible.Select(a => Mathf.Round(a.pitch * 100)).Distinct().Count() == 4,
-                 $"engine sound: {audible.Count} turbine loops for {fans.Length} engines, each pod pitched differently");
+            var spool = typeof(Turbofan).GetField("turbineSpoolAudio", Any);
+            if (spool != null)
+            {
+                // Game 0.35: a spool and an intake source per engine; the game sets both volumes every frame from
+                // turbineAudioVolume (0 on the second engine of each pod) and the RPM, and the pitch from the base pitch.
+                float F(Turbofan f, string field) => (float)typeof(Turbofan).GetField(field, Any).GetValue(f);
+                var loud = fans.Where(f => F(f, "turbineAudioVolume") > 0f).ToList();
+                var intakes = fans.Select(f => typeof(Turbofan).GetField("turbineIntakeAudio", Any).GetValue(f) as AudioSource).ToList();
+                bool own = fans.All(f => spool.GetValue(f) as AudioSource != null) && intakes.All(a => a != null) && intakes.Distinct().Count() == fans.Length;
+                var playing = loud.Select(f => spool.GetValue(f) as AudioSource).Where(s => s != null && s.isActiveAndEnabled && s.volume > 0f).ToList();
+                bool running = fans.Any(f => F(f, "currentRPM") > 1f);
+                log.LogInfo($"  engines {fans.Length}, with a turbine sound {loud.Count}: base pitch {string.Join(", ", loud.Select(f => F(f, "turbineAudioBasePitch").ToString("F2")))}; " +
+                            $"own spool and intake sources {own}; ignition {ac.Ignition}, N1 {string.Join(", ", fans.Select(f => F(f, "currentRPM").ToString("F0")))}; " +
+                            $"running {running}, audible now {playing.Count}: pitch {string.Join(", ", playing.Select(s => s.pitch.ToString("F2")))}");
+                test(fans.Length == 8 && loud.Count == 4 && own && loud.Select(f => Mathf.Round(F(f, "turbineAudioBasePitch") * 100)).Distinct().Count() == 4,
+                     $"engine sound: {loud.Count} turbine sounds for {fans.Length} engines, each pod pitched differently");
+                if (running) test(playing.Count == loud.Count, $"engine sound: {playing.Count} of {loud.Count} turbine sounds audible with the engines running");
+            }
+            else
+            {
+                var audible = fans.Select(f => typeof(Turbofan).GetField("turbineAudio", Any)?.GetValue(f) as AudioSource)
+                                  .Where(a => a != null && a.volume > 0f).ToList();
+                log.LogInfo($"  engines {fans.Length}, audible turbine loops {audible.Count}: pitch {string.Join(", ", audible.Select(a => a.pitch.ToString("F2")))}");
+                test(fans.Length == 8 && audible.Count == 4 && audible.Select(a => Mathf.Round(a.pitch * 100)).Distinct().Count() == 4,
+                     $"engine sound: {audible.Count} turbine loops for {fans.Length} engines, each pod pitched differently");
+            }
+
+            // Game 0.35: the HUD's terrain-warning readout needs the aircraft's CockpitWarningLights (without them the
+            // B-52's start-up threw on spawn: no fuel, no weapons, engines off)
+            var cwlField = typeof(Aircraft).GetField("cockpitWarningLights", Any);
+            if (cwlField != null)
+            {
+                var cwl = cwlField.GetValue(ac) as Component;
+                var lamp = cwl != null ? cwl.GetType().GetField("terrainWarningRenderer", Any)?.GetValue(cwl) as Renderer : null;
+                test(cwl != null && lamp != null, $"terrain warning: CockpitWarningLights {(cwl != null ? "on " + cwl.name : "missing")}, lamp {(lamp != null ? lamp.name : "missing")}");
+                float fuel = ac.GetFuelLevel();
+                test(fuel > 0.05f, $"spawned with fuel (level {fuel:F2})");
+            }
 
             // CK1: needles turned from their rest pose by the angle the altitude calls for
             var inst = ac.GetComponentInChildren(B52Type("Instruments"), true);

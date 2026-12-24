@@ -41,7 +41,7 @@ namespace B52Systems
                 "Log each part's aerodynamic centre (aircraft frame) when a B-52J first flies.");
             CrabLeft = Config.Bind("Gear", "CrabLeft", new KeyboardShortcut(KeyCode.LeftBracket),
                 "Crosswind crab: turn the main trucks 5 deg further left (max 20). For wind from the left, set crab left and fly the nose into the wind. " +
-                "Any key works here; pick another if your keyboard layout has no [ ] or \\ keys. Ignored while typing in chat or paused.");
+                "Any key works here, or a joystick button (JoystickButton5 listens to every controller, Joystick1Button5 to the first only); pick another if your keyboard layout has no [ ] or \\ keys. Works with other keys held; ignored while typing in chat or paused.");
             CrabRight = Config.Bind("Gear", "CrabRight", new KeyboardShortcut(KeyCode.RightBracket),
                 "Crosswind crab: turn the main trucks 5 deg further right (max 20).");
             CrabCentre = Config.Bind("Gear", "CrabCentre", new KeyboardShortcut(KeyCode.Backslash),

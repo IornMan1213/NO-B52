@@ -1,5 +1,10 @@
-say START B-52J particle materials
+say START B-52J particle materials and engine fans
 include spawn.txt B52J
 expectac B52J
 b52live
+wait 2
+ignition on
+wait 6
+b52live
+wait 3
 say END

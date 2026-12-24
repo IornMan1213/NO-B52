@@ -51,7 +51,16 @@ namespace B52Tools
             // Turbine whine: the fan's pitch at full N1, lower than a small jet's; a little different per pod (+-6%) so the
             // four sound sources don't phase. The second engine of each pod is silent (BuildEngines: sixteen loops of one
             // sound were hollow and far too loud); its pitch is set all the same.
-            SetF(tf, "turbineMaxPitch", 1.2f * (0.94f + 0.04f * podIndex));   // +-6%: apart even at idle N1
+            float podPitch = 0.94f + 0.04f * podIndex;                     // +-6%: apart even at idle N1
+            if (SO(tf).FindProperty("turbineAudioBasePitch") != null)
+            {
+                // Game 0.35: pitch = base + range x (RPM - 30%) / 70%, and turbineMaxPitch is no longer read. The donor's
+                // 1 and 1 at 0.8 (as 1.2 to its 1.5 on 0.34), per pod.
+                SetF(tf, "turbineAudioBasePitch", 0.8f * podPitch);
+                SetF(tf, "turbineAudioPitchRange", 0.8f * podPitch);
+                B52DonorAudit.Chose(tf, "turbineMaxPitch");                // unused since 0.35
+            }
+            else SetF(tf, "turbineMaxPitch", 1.2f * podPitch);            // game 0.34
 
             // Nozzle. One per engine, so it takes all the thrust; no vectoring on pitch or roll.
             SetF(jn, "thrustProportion", 1f);

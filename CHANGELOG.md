@@ -62,6 +62,12 @@ multiplayer, every player needs 0.9.2. Use 0.9.1 only on game 0.34.
 - **Guests' B-52s no longer spawn inside a hangar and break up.** At an airbase without a heavy hangar the B-52
   spawns outside the door, but on a guest's PC it appeared inside the stock hangar, wings through the walls, and
   destroyed itself. It now appears outside on every PC.
+- **Crab and help keys work with other keys held.** The gear-crab keys ([ ] \) and Shift+F1 did nothing while any
+  other key or joystick button was held: no crab while holding rudder or throttle, and none at all with a throttle
+  whose switches read as held buttons. Now only the shortcut's own keys count. They can also be set to a joystick
+  button in the config.
+- **Terrain warning.** Game 0.35 gave its jets a terrain warning, a call-out and a cockpit lamp. The B-52 has both:
+  the game's call-out, and a lamp along the top of the centre display.
 - **AI B-52s land.** They used to fly the landing pattern at a fighter's speed (600 km/h and more), porpoise through
   the final turn and dive at the runway. Now they fly the pattern at about 240 kt, line up on the runway centreline
   from well out, follow the glide path with the speedbrake when fast, flare, and touch down gently; after landing they

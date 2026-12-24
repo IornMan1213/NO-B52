@@ -1223,6 +1223,7 @@ namespace B52Tools
             SetRef(ac, "weaponManager", Find(ourRoot, "cockpit").GetComponent(T("WeaponManager")));
             SetRefArray(ac, "canopies", new Object[0]);
             Note($"Cockpit: {interior.Count} interior / {exterior.Count} exterior renderers");
+            WireWarningLights(ci, scr, ac);
 
             // The game draws cockpits with a second camera that only renders its cockpit layers and has a near plane
             // of a few centimetres; the main camera's is much further out. Our interior came in from the FBX on
@@ -1234,6 +1235,58 @@ namespace B52Tools
             foreach (var t in ci.GetComponentsInChildren<Transform>(true))
                 if (t.gameObject.layer == 0) { t.gameObject.layer = CockpitAndExternal; moved++; }
             Note($"Cockpit: {moved} interior objects moved to the CockpitAndExternal layer");
+        }
+
+        /// <summary>Game 0.35: the HUD's terrain-warning readout (PhysicalTerrainWarning) listens to the aircraft's
+        /// CockpitWarningLights without checking that there is one. The B-52 had none, so its start-up threw as it
+        /// spawned and stopped short: no fuel, no weapons, engines off. The donor's sits on its cockpit_int, lighting a
+        /// strip across its panel and sounding the terrain call-out. The B-52 gets the same component and call-out, and a
+        /// lamp of its own (the donor's strip is cut for the donor's panel): a band along the top of the centre display,
+        /// dark until the warning comes on.</summary>
+        static void WireWarningLights(Transform ci, Transform scr, Component ac)
+        {
+            var src = Find(tmplRoot, "cockpit_int").GetComponent(T("CockpitWarningLights"));
+            if (!src) { Note("Warning lights: the donor has none (game 0.34), none added"); return; }
+            var warn = CopyComponent(src, ci.gameObject);
+            SetRef(warn, "aircraft", ac);
+            SetRefArray(warn, "lightRenderers", new Object[0]);     // missile-warning lamps: the donor has none either
+            B52DonorAudit.Chose(warn, "terrainWarningClip");        // the game's own terrain call-out, kept on purpose
+            SetRef(ac, "cockpitWarningLights", warn);
+
+            var mf = scr ? scr.GetComponent<MeshFilter>() : null;
+            var screenMesh = mf ? mf.sharedMesh : null;
+            if (!screenMesh) { Note("  ! no centre display mesh: the terrain warning has no lamp"); return; }
+            var verts = screenMesh.vertices.Select(v => scr.TransformPoint(v)).ToArray();
+            var c = verts.Aggregate(Vector3.zero, (s, v) => s + v) / verts.Length;
+            var n = screenMesh.normals.Aggregate(Vector3.zero, (s, v) => s + scr.TransformDirection(v)).normalized;
+            if (n == Vector3.zero) n = -ourRoot.forward;
+            if (Vector3.Dot(n, ourRoot.forward) > 0f) n = -n;      // the face the crew see, looking forward
+            var up = Vector3.ProjectOnPlane(ourRoot.up, n).normalized;
+            var right = Vector3.Cross(n, up);
+            float top = verts.Max(v => Vector3.Dot(v - c, up));
+            float half = verts.Max(v => Mathf.Abs(Vector3.Dot(v - c, right))) * 0.85f;
+            const float h = 0.022f;                                 // a 22 mm band, 3 mm proud of the glass
+            var lamp = Child(ci, "terrainWarningLight", c + up * (top - h * 0.5f - 0.004f) + n * 0.003f, Quaternion.LookRotation(-n, up));
+            var mesh = new Mesh { name = "B52_terrain_lamp" };
+            // Two faces back to back (front towards the crew, local -z), each with its own normals.
+            mesh.vertices = new[] {
+                new Vector3(-half, -h / 2, 0), new Vector3(half, -h / 2, 0), new Vector3(-half, h / 2, 0), new Vector3(half, h / 2, 0),
+                new Vector3(-half, -h / 2, 0), new Vector3(half, -h / 2, 0), new Vector3(-half, h / 2, 0), new Vector3(half, h / 2, 0) };
+            mesh.normals = new[] { Vector3.back, Vector3.back, Vector3.back, Vector3.back, Vector3.forward, Vector3.forward, Vector3.forward, Vector3.forward };
+            mesh.uv = new[] { new Vector2(0, 0), new Vector2(1, 0), new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, 0), new Vector2(1, 0), new Vector2(0, 1), new Vector2(1, 1) };
+            mesh.triangles = new[] { 0, 3, 1, 3, 0, 2, 4, 5, 7, 7, 6, 4 };
+            mesh.RecalculateBounds();
+            var path = Gen + "/B52_terrain_lamp.asset";
+            AssetDatabase.DeleteAsset(path); AssetDatabase.CreateAsset(mesh, path);
+            lamp.gameObject.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var mr = lamp.gameObject.AddComponent<MeshRenderer>();
+            var donorLamp = Find(tmplRoot, "terrainWarningLight");
+            var donorRenderer = donorLamp ? donorLamp.GetComponent<Renderer>() : null;
+            if (donorRenderer) mr.sharedMaterial = donorRenderer.sharedMaterial;   // the game's TerrainWarningLight
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; mr.receiveShadows = false;
+            mr.enabled = false;
+            SetRef(warn, "terrainWarningRenderer", mr);
+            Note($"Warning lights: CockpitWarningLights on cockpit_int, terrain lamp {half * 2f:F2} x {h:F3} m along the top of {scr.name}");
         }
 
         static void ApplyPhysics()

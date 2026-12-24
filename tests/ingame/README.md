@@ -20,7 +20,8 @@ bash tests/ingame/run.sh tests/ingame/b52_flight.txt
 - `b52_fullload.txt`: every bay rack measured against the bay (`bayfit`), then full tanks (`fuel full`) and a
   hands-off takeoff, for the full-load numbers.
 - `b52_flight.txt` also runs `b52live` on the ground and in the climb (crab reset, one engine sound per pod, the
-  altimeter's pointers, fans turning) and ends with `eject`.
+  altimeter's pointers, fans turning, and on game 0.35 the terrain-warning lights and fuel on board) and ends with
+  `eject`. `warnlamp on|off` lights the terrain-warning lamp for a cockpit shot (`b52_cockpit_terrainlamp.png`).
 - `b52_cockpit_audit.txt`: the flight deck as the player sees it: an inventory of the interior (`cpinv`), where the
   pilot model and camera sit, eight head directions, then views of the cabin with the crew shown (`crewvis`) to check
   the pilots sit in their seats. Screenshots: `BepInEx/b52_audit_*.png`. `b52_pilot_pose.txt` logs the pilot's
@@ -28,6 +29,9 @@ bash tests/ingame/run.sh tests/ingame/b52_flight.txt
 - `b52_cockpit_fill.txt`: the cockpit's fill light at four levels (`cpfill <k>`), for choosing `CockpitFill` in the
   builder. Cockpit scenarios start with `expectac B52J`, so a spawn that picked another aircraft fails.
 - `b52_dust.txt` and `b52_fxcheck.txt`: tyre dust shots (`emitfx`) and the particle-material check on its own.
+  `b52_fxcheck.txt` also switches the engines on (`ignition on`: since 0.35 a jet spawned on the ground in cockpit
+  view starts with them off, until the first throttle) and checks the fans turn; the fan check waits until the
+  engines have lit.
 - `b52_local_checks.txt`: one run over the 13 Nov work: bay fit against the bigger bay, particle materials, the
   cockpit with its merged plain-colour material, and the distant model up close (`forcelod 1`) and from 1.3 km.
 - `b52_holes.txt`: in the air with the gear down and the bay open (`bayopen`), the bay, wheel wells and engine rears

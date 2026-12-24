@@ -8,11 +8,11 @@ nor is runtime state the game sets itself at spawn (ids, hit points, speed, g, f
 
 ## Summary
 
-- Components taken from the donor (copied, moved across or cloned): **209**; settings in them: 18010, of which **3068 still at the donor's value** (17%).
+- Components taken from the donor (copied, moved across or cloned): **210**; settings in them: 18011, of which **3052 still at the donor's value** (17%).
 - Game components the builder added fresh (B-52 values throughout): 1 (Airbrake x1).
 - Aircraft parameters: copied from the donor's; 3 of 239 settings still at the donor's value.
 - Aircraft definition: copied from the donor's; 11 of 57 settings still at the donor's value.
-- Game assets used: 56 (below).
+- Game assets used: 58 (below).
 
 ## By component type
 
@@ -21,15 +21,16 @@ nor is runtime state the game sets itself at spawn (ids, hit points, speed, g, f
 | ParticleSystem | 20 | 12160 | 2432 | copied, cloned, moved |
 | ParticleSystemRenderer | 20 | 1643 | 331 | copied, cloned, moved |
 | AudioSource | 40 | 920 | 161 | copied, moved, cloned |
-| Turbofan | 8 | 328 | 76 | cloned |
+| Turbofan | 8 | 328 | 60 | cloned |
 | JetNozzle | 8 | 208 | 32 | cloned |
-| Aircraft | 1 | 33 | 13 | copied |
+| Aircraft | 1 | 32 | 12 | copied |
 | Pilot | 5 | 65 | 10 | moved, cloned |
 | LandingGear | 6 | 210 | 6 | copied |
 | HighLiftDevice | 4 | 80 | 4 | copied |
 | Rigidbody | 1 | 15 | 1 | copied |
 | RadarJammer | 1 | 11 | 1 | copied |
 | AutopilotPlane | 1 | 11 | 1 | copied |
+| CockpitWarningLights | 1 | 2 | 1 | copied |
 | NetworkIdentity | 1 | 10 | 0 | copied |
 | SetGlobalParticles | 1 | 1 | 0 | copied |
 | FlareEjector | 1 | 13 | 0 | copied |
@@ -159,9 +160,9 @@ copied from wingroot_R/wing1_R/wing2_R/wingtip_R; 0 of 37 settings still the don
 
 ### Aircraft: ``
 
-copied from (root); 13 of 33 settings still the donor's.
+copied from (root); 12 of 32 settings still the donor's.
 
-`unitAI`, `loadout._mounts.Array.size`, `cockpitWarningLights`, `distantAudio`, `useDirectionalAudio`, `turbineAirInteriorSound`, `turbineAirExteriorSound`, `turbineAirBasePitch`, `turbineAirPitchRange`, `flightSoundVolume`, `nozzles.Array.size`, `intakeFacing`, `exhaustFacing`
+`unitAI`, `loadout._mounts.Array.size`, `distantAudio`, `useDirectionalAudio`, `turbineAirInteriorSound`, `turbineAirExteriorSound`, `turbineAirBasePitch`, `turbineAirPitchRange`, `flightSoundVolume`, `nozzles.Array.size`, `intakeFacing`, `exhaustFacing`
 
 ### AircraftNetworkTransform: ``
 
@@ -244,6 +245,12 @@ cloned from wingroot_L/engines_L/engine1; 0 of 10 settings still the donor's.
 ### Cockpit: `fuselage_F/cockpit/cockpit_int`
 
 copied from fuselage_F/fuselage_FF/cockpit/cockpit_int; 0 of 30 settings still the donor's.
+
+### CockpitWarningLights: `fuselage_F/cockpit/cockpit_int`
+
+copied from fuselage_F/fuselage_FF/cockpit/cockpit_int; 1 of 2 settings still the donor's.
+
+`lightRenderers.Array.size`
 
 ### ControlsFilter: `fuselage_F/cockpit`
 
@@ -531,15 +538,15 @@ copied from (root); 0 of 9 settings still the donor's.
 
 ### Turbofan: 4: `wingroot_L/wing1_L/pod1_L/engine3`, `wingroot_L/wing1_L/wing2_L/pod2_L/engine1`, `wingroot_R/wing1_R/pod1_R/engine5`, `wingroot_R/wing1_R/wing2_R/pod2_R/engine7`
 
-cloned from wingroot_L/engines_L/engine1; 10 of 41 settings still the donor's.
+cloned from wingroot_L/engines_L/engine1; 8 of 41 settings still the donor's.
 
-`interiorSpoolSound`, `exteriorSpoolSound`, `turbineAudioBasePitch`, `turbineAudioPitchRange`, `turbineAudioVolume`, `rotators.Array.size`, `reverseThrustEfficiency`, `reverseThrustRate`, `reverseThrustTransform`, `reverseThrustAnimators.Array.size`
+`interiorSpoolSound`, `exteriorSpoolSound`, `turbineAudioVolume`, `rotators.Array.size`, `reverseThrustEfficiency`, `reverseThrustRate`, `reverseThrustTransform`, `reverseThrustAnimators.Array.size`
 
 ### Turbofan: 4: `wingroot_L/wing1_L/pod1_L/engine4`, `wingroot_L/wing1_L/wing2_L/pod2_L/engine2`, `wingroot_R/wing1_R/pod1_R/engine6`, `wingroot_R/wing1_R/wing2_R/pod2_R/engine8`
 
-cloned from wingroot_L/engines_L/engine1; 9 of 41 settings still the donor's.
+cloned from wingroot_L/engines_L/engine1; 7 of 41 settings still the donor's.
 
-`interiorSpoolSound`, `exteriorSpoolSound`, `turbineAudioBasePitch`, `turbineAudioPitchRange`, `rotators.Array.size`, `reverseThrustEfficiency`, `reverseThrustRate`, `reverseThrustTransform`, `reverseThrustAnimators.Array.size`
+`interiorSpoolSound`, `exteriorSpoolSound`, `rotators.Array.size`, `reverseThrustEfficiency`, `reverseThrustRate`, `reverseThrustTransform`, `reverseThrustAnimators.Array.size`
 
 ### UniversalAdditionalLightData: `wingroot_L/wing1_L/wing2_L/wingtip_L/navlight_L/navlight_L_effects`
 
@@ -599,6 +606,7 @@ starting fastBomber1 / FastBomber1); the rest are shared by the game's aircraft.
 - **AudioClip: metal_tear1**: elevator_L (AeroPart); elevator_R (AeroPart); flap1_L (AeroPart); flap1_R (AeroPart); flap2_L (AeroPart); flap2_R (AeroPart); and 21 more
 - **AudioClip: RampSmallCloseStop**: bayDoor_RL_fx (AudioSource)
 - **AudioClip: runway scrape**: B52 (Aircraft)
+- **AudioClip: terrain**: cockpit_int (CockpitWarningLights)
 - **AudioClip: weaponBayClose050s**: bayDoorHinge_L2 (BayDoor); bayDoorHinge_R2 (BayDoor)
 - **AudioClip: weaponBayOpen050s**: bayDoorHinge_L2 (BayDoor); bayDoorHinge_R2 (BayDoor)
 - **AudioClip: wheelRollingRoad**: wheel_F_fx (AudioSource); wheel_LR_fx (AudioSource)
@@ -625,6 +633,7 @@ starting fastBomber1 / FastBomber1); the rest are shared by the game's aircraft.
 - **Material: smoke_midground_turbulent_light**: vaporCone (ParticleSystemRenderer)
 - **Material: smokeRibbonScatter**: wingtipvortex_L (ParticleSystemRenderer); wingtipvortex_R (ParticleSystemRenderer)
 - **Material: sparks**: contactSparks (ParticleSystemRenderer)
+- **Material: TerrainWarningLight**: terrainWarningLight (MeshRenderer)
 - **Mesh: pilot**: pilot (SkinnedMeshRenderer)
 - **MonoBehaviour: FastBomber1**: B52 (Aircraft)
 - **PhysicsMaterial: Metal**: B52 (MeshCollider); cockpit (MeshCollider); EjectionSeat (BoxCollider); elevator_L (MeshCollider); elevator_R (MeshCollider); flap1_L (MeshCollider); and 23 more

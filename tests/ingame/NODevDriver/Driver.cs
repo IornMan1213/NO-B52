@@ -631,6 +631,18 @@ namespace NODevDriverB52
                     Logger.LogInfo($"  fire: hit {fhit.collider.name} part {part?.name} at {ac.transform.InverseTransformPoint(fhit.point):F2} holes {(m != null)}");
                     break;
                 }
+                case "warnlamp":   // warnlamp on|off: light the player's terrain-warning lamp for a screenshot (its CockpitWarningLights paused, or it would switch the lamp straight off), or hand it back
+                {
+                    var hud = SceneSingleton<CombatHUD>.i; var ac = hud != null ? hud.aircraft : null;
+                    if (ac == null) { Logger.LogWarning("  no aircraft"); break; }
+                    var w = ac.GetComponentInChildren<CockpitWarningLights>(true);
+                    var r = w != null ? typeof(CockpitWarningLights).GetField("terrainWarningRenderer", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)?.GetValue(w) as Renderer : null;
+                    if (w == null || r == null) { Test(false, $"warnlamp: CockpitWarningLights {(w != null ? "found" : "missing")}, lamp {(r != null ? "found" : "missing")}"); break; }
+                    bool lit = arg == "on";
+                    w.enabled = !lit; r.enabled = lit;
+                    Logger.LogInfo($"  warnlamp {arg}: {r.name} at {ac.transform.InverseTransformPoint(r.bounds.center):F2} (aircraft frame), {r.bounds.size.x:F2} x {r.bounds.size.y:F3} x {r.bounds.size.z:F3} m, material {(r.sharedMaterial != null ? r.sharedMaterial.name + " / " + (r.sharedMaterial.shader != null ? r.sharedMaterial.shader.name : "no shader") : "none")}");
+                    break;
+                }
                 case "rvis":   // rvis <name prefix> on|off: show/hide the player's jet's renderers whose name starts with the prefix
                 {
                     var a = arg.Split(' ');
@@ -1202,6 +1214,15 @@ namespace NODevDriverB52
                     Logger.LogInfo($"  night vision {(want ? "on" : "off")} (selected {(bool)sel.GetValue(nv)})");
                     break;
                 }
+                case "ignition":   // ignition on|off: the engines' switch, as the game's Toggle Engine key (0.35's BootHandler turns it off for a jet spawned on the ground in cockpit view, until the first throttle)
+                {
+                    var hud = SceneSingleton<CombatHUD>.i; var ac = hud != null ? hud.aircraft : null;
+                    if (ac == null) { Logger.LogWarning("  no aircraft"); break; }
+                    bool on = arg.Trim() != "off", was = ac.Ignition;
+                    if (was != on) ac.CmdToggleIgnition();
+                    Logger.LogInfo($"  ignition {(was ? "on" : "off")} -> {(ac.Ignition ? "on" : "off")}");
+                    break;
+                }
                 case "b52live":   // b52live: checks on the player's own B-52 (B52Check.Live: crab reset, engine sound, altimeter) and its fans turning
                 {
                     var hud = SceneSingleton<CombatHUD>.i; var ac = hud != null ? hud.aircraft : null;
@@ -1439,7 +1460,6 @@ namespace NODevDriverB52
                     if (best == null) { Logger.LogWarning("  no runway"); break; }
                     var dir = best.End.position - best.Start.position; float len = dir.magnitude; dir.y = 0f; dir.Normalize();
                     var at = best.Start.position + dir * 60f;
-                    var rot = Quaternion.LookRotation(dir, Vector3.up) * Quaternion.Inverse(Quaternion.LookRotation(Vector3.ProjectOnPlane(ac.transform.forward, Vector3.up).normalized, Vector3.up));
                     var pivot = ac.transform.position;
                     // keep the jet's height over the ground (its root sits well above the wheels)
                     float Ground(Vector3 from, float range)   // distance down to the first collider that is not part of this jet
@@ -1450,7 +1470,13 @@ namespace NODevDriverB52
                     }
                     // in the air (after a takeoff), reuse the height this jet had standing on the ground
                     float g0 = Ground(pivot + Vector3.up * 0.5f, 50f), h0 = g0 > 0f && g0 < 6f ? g0 - 0.5f : (runwayAc == ac && runwayH0 > 0f ? runwayH0 : 2f);
-                    if (g0 > 0f && g0 < 6f) { runwayAc = ac; runwayH0 = h0; }
+                    // its attitude: standing, as it stands; flying (nose up, banked), the attitude it had standing, else level.
+                    // Set down at its standing height with the nose 5 deg up, it dropped onto its front trucks and the jolt
+                    // broke the cockpit off.
+                    var tilt = Quaternion.Inverse(Quaternion.LookRotation(Vector3.ProjectOnPlane(ac.transform.forward, Vector3.up).normalized, Vector3.up)) * ac.transform.rotation;
+                    if (g0 > 0f && g0 < 6f) { runwayAc = ac; runwayH0 = h0; runwayTilt = tilt; }
+                    else tilt = runwayAc == ac ? runwayTilt : Quaternion.identity;
+                    var rot = Quaternion.LookRotation(dir, Vector3.up) * tilt * Quaternion.Inverse(ac.transform.rotation);
                     float g1 = Ground(at + Vector3.up * 30f, 100f); if (g1 > 0f) at = at + Vector3.up * (30f - g1);
                     at += Vector3.up * (h0 + 0.05f);
                     foreach (var rb in FindObjectsOfType<UnitPart>().Where(q => q.parentUnit == ac).Select(q => q.rb).Where(r => r != null).Distinct())
@@ -1624,6 +1650,7 @@ namespace NODevDriverB52
         }
 
         static Aircraft runwayAc; static float runwayH0;   // the "runway" command's last on-ground root height
+        static Quaternion runwayTilt = Quaternion.identity; // and the attitude it stood at (pitch and roll, relative to its heading)
 
         static float Pitch(Aircraft ac) { var f = ac.transform.forward; return Mathf.Asin(Mathf.Clamp(f.y, -1f, 1f)) * Mathf.Rad2Deg; }
 
@@ -1708,11 +1735,21 @@ namespace NODevDriverB52
 
         System.Collections.IEnumerator FansTurn(Aircraft ac)
         {
+            // game 0.35 starts the engines from cold on the ground: the fans only turn once they light (N1 over 1 %)
+            if (!ac.GetComponentsInChildren<Turbofan>(true).Any(f => f.GetRPM() > 1f)) { Logger.LogInfo("  engine fans: engines not lit yet, not checked"); yield break; }
             var fans = ac.GetComponentsInChildren<Transform>(true).Where(t => t.name.StartsWith("fan_pod")).ToList();
-            var before = fans.Select(t => t.localRotation).ToList();
-            yield return new WaitForSeconds(1f);
-            int turned = fans.Where((t, i) => t != null && Quaternion.Angle(before[i], t.localRotation) > 5f).Count();
-            Test(fans.Count > 0 && turned == fans.Count, $"engine fans: {turned} of {fans.Count} turned in a second");
+            // summed frame by frame: at full power they make exactly 4 turns a second, so a second apart they are back
+            // where they were
+            var prev = fans.Select(t => t.localRotation).ToList();
+            var swept = new float[fans.Count];
+            for (float t0 = Time.time; Time.time - t0 < 1f; )
+            {
+                yield return null;
+                for (int i = 0; i < fans.Count; i++)
+                    if (fans[i] != null) { swept[i] += Quaternion.Angle(prev[i], fans[i].localRotation); prev[i] = fans[i].localRotation; }
+            }
+            int turned = swept.Count(a => a > 30f);
+            Test(fans.Count > 0 && turned == fans.Count, $"engine fans: {turned} of {fans.Count} turned in a second ({swept.DefaultIfEmpty().Average() / 360f:F1} turns)");
         }
 
         static readonly System.Reflection.BindingFlags Priv = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
