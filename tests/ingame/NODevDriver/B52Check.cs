@@ -78,7 +78,7 @@ namespace NODevDriverB52
             test(cm && !calcm.info.nuclear && cy > 0f && cy < 10000f, $"CALCM is conventional (yield {cy}, nuclear {(calcm && calcm.info ? calcm.info.nuclear : true)})");
             // Flight of each powered munition (WP12): top speed at 8 km and at sea level, burn time, and the powered range
             // at the 8 km speed, against the range the AI launches from
-            var topSpeed = typeof(Missile).GetMethod("GetTopSpeed", Any);
+            var topSpeed = Method(typeof(Missile), "GetTopSpeed", log);
             var motorsF = typeof(Missile).GetField("motors", Any);
             foreach (var m in racks.GroupBy(r => r.info).Select(g => g.First()).OrderBy(r => r.jsonKey))
             {
@@ -93,17 +93,24 @@ namespace NODevDriverB52
                             $"powered range {vHigh * burn / 1000f:F0} km; AI range {m.info.targetRequirements.maxRange / 1000f:F0} km; yield {y / 1e6f:F3} kt");
             }
             // AI B-52s: a decoy aimed at a unit mustn't count as an attack on it (B52Systems.DecoysAreNotAttacks)
-            var tic = typeof(Missile).GetMethod("TargetIDChanged", Any);
+            var tic = Method(typeof(Missile), "TargetIDChanged", log);
             var owners = tic == null ? null : HarmonyLib.Harmony.GetPatchInfo(tic)?.Postfixes.Select(p => p.PatchMethod.DeclaringType?.FullName).ToList();
             test(owners != null && owners.Contains("B52Systems.DecoysAreNotAttacks"),
                  $"decoys don't count as attacks: Missile.TargetIDChanged postfixes {(owners == null ? "none" : string.Join(", ", owners))}");
-            var sc = typeof(OpticalSeekerCruiseMissile).GetMethod("SlowChecks", Any);
+            var sc = Method(typeof(OpticalSeekerCruiseMissile), "SlowChecks", log);
             var pre = sc == null ? null : HarmonyLib.Harmony.GetPatchInfo(sc)?.Prefixes.Select(p => p.PatchMethod.DeclaringType?.FullName).ToList();
             test(pre != null && pre.Contains("B52Systems.DecoysFlyWithoutTarget"),
                  $"decoys fly on without a target: OpticalSeekerCruiseMissile.SlowChecks prefixes {(pre == null ? "none" : string.Join(", ", pre))}");
         }
 
         const BindingFlags Any = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
+        // the method declared on that type (game 0.35 has more than one of some names: GetMethod threw AmbiguousMatchException)
+        static MethodInfo Method(Type t, string name, ManualLogSource log)
+        {
+            var all = t.GetMethods(Any).Where(m => m.Name == name).ToArray();
+            if (all.Length > 1) log.LogInfo($"  {t.Name}.{name}: {all.Length} methods: {string.Join("; ", all.Select(m => m.DeclaringType.Name + "(" + string.Join(", ", m.GetParameters().Select(q => q.ParameterType.Name)) + ")"))}");
+            return all.FirstOrDefault(m => m.DeclaringType == t) ?? all.FirstOrDefault();
+        }
         static Type B52Type(string name) =>
             Chainloader.PluginInfos.TryGetValue("com.ironman1213.b52systems", out var i) ? i.Instance.GetType().Assembly.GetType("B52Systems." + name) : null;
 

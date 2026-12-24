@@ -156,6 +156,21 @@ namespace NODevDriverB52
             Logger.LogInfo($"> {cmd}");
             switch (verb)
             {
+                case "acs":   // acs [airbase name part]: every aircraft in the scene, and whether each hangar of that airbase spawns a B-52J
+                {
+                    var hudAc = SceneSingleton<CombatHUD>.i != null ? SceneSingleton<CombatHUD>.i.aircraft : null;
+                    foreach (var a2 in FindObjectsOfType<Aircraft>())
+                        Logger.LogInfo($"  aircraft {a2.name} ({(a2.definition != null ? a2.definition.jsonKey : "-")}) at {a2.transform.position:F0}, active {a2.gameObject.activeInHierarchy}{(a2 == hudAc ? ", the player's" : "")}");
+                    var b52def = Resources.FindObjectsOfTypeAll<AircraftDefinition>().FirstOrDefault(d => d.jsonKey == "B52J");
+                    foreach (var h in FindObjectsOfType<Hangar>())
+                    {
+                        var abName = h.parentAirbase != null ? h.parentAirbase.name : "-";
+                        if (arg.Length > 0 && !abName.ToLowerInvariant().Contains(arg.ToLowerInvariant())) continue;
+                        var avail = h.GetAvailableAircraft();
+                        Logger.LogInfo($"  hangar {(h.attachedUnit != null && h.attachedUnit.definition != null ? h.attachedUnit.definition.jsonKey : h.name)} at {abName}: B52J spawnable {(b52def != null && h.CanSpawnAircraft(b52def))}, offers {avail.Count()}: {string.Join(" ", avail.Select(d => d.jsonKey))}");
+                    }
+                    break;
+                }
                 case "buttons":
                     foreach (var b in FindObjectsOfType<Button>().Where(b => b.isActiveAndEnabled && b.interactable))
                     {

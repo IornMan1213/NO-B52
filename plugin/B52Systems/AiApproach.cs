@@ -299,7 +299,7 @@ namespace B52Systems
             }
         }
 
-        private static void Prefix(AutopilotPlane __instance, ref GlobalPosition destination, ref bool aimVelocity, ref float bankAllowed)
+        private static void Prefix(AutopilotPlane __instance, ref GlobalPosition toDestination, ref bool aimVelocity, ref float bankAllowed)   // "destination" to game 0.34
         {
             var ac = AiApproach.Approaching;
             if (ac == null || __instance.aircraft != ac) return;
@@ -339,7 +339,7 @@ namespace B52Systems
             // at 70-80 deg, and turning at 2 deg/s it overshot by 2-4 km (21 Nov). Aimed at the intercept course, it rolls
             // out at most MaxIntercept onto the centreline, well before it.
             Vector3 course = AiApproach.RunwayDir;
-            if (course.sqrMagnitude < 0.5f) { course = destination - here; course.y = 0f; }
+            if (course.sqrMagnitude < 0.5f) { course = toDestination - here; course.y = 0f; }
             else
             {
                 Vector3 off = -toTd; off.y = 0f;
@@ -350,7 +350,7 @@ namespace B52Systems
             course.Normalize();
             LimitTurn(ac, ref course, ref gamma);
             LastGamma = gamma;
-            destination = here + (course + Vector3.up * Mathf.Tan(gamma * Mathf.Deg2Rad)) * 1000f;
+            toDestination = here + (course + Vector3.up * Mathf.Tan(gamma * Mathf.Deg2Rad)) * 1000f;
         }
     }
 }

@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using BepInEx;
 using BepInEx.Configuration;
@@ -53,7 +54,16 @@ namespace B52Systems
                 "B-52J does. Players choose it in the loadout screen either way.");
             gameObject.AddComponent<HudReadout>();
             var harmony = new Harmony("com.ironman1213.b52systems");
-            harmony.PatchAll();
+            // One patch class at a time: PatchAll stops at the first patch that doesn't fit the game (game 0.35 renamed
+            // a parameter of AutopilotPlane.AutoAim, and every patch after it was left out, the outside spawn among them).
+            // A misfit is logged and leaves out only its own feature.
+            int failed = 0;
+            foreach (var type in AccessTools.GetTypesFromAssembly(typeof(Plugin).Assembly))
+            {
+                try { harmony.CreateClassProcessor(type).Patch(); }
+                catch (Exception e) { failed++; Log.LogError($"B-52J Systems: {type.Name} not patched, that feature is off: {e.InnerException?.Message ?? e.Message}"); }
+            }
+            if (failed > 0) Log.LogError($"B-52J Systems: {failed} patch class(es) don't fit this game version (see above)");
             Log.LogInfo($"B-52J Systems loaded: {harmony.GetPatchedMethods().Count()} methods patched " +
                         $"({string.Join(", ", harmony.GetPatchedMethods().Select(m => m.DeclaringType?.Name + "." + m.Name))})");
         }
