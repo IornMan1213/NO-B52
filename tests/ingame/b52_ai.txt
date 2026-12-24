@@ -1,10 +1,13 @@
 say START B-52J flown by the AI (spawned from the heavy hangar)
 include spawn.txt B52J
+# the AI approach log every 2 s (B52Systems.AiApproach), for this run only
+cfgset com.ironman1213.b52systems|Debug|LogAiApproach|true
 wait 3
 hold 400
 wait 3
 spawnai B52J
 wait 25
-trackai 360
-wait 425
+trackai 500
+wait 565
+cfgset com.ironman1213.b52systems|Debug|LogAiApproach|false
 say END

@@ -39,8 +39,12 @@ namespace B52Systems
 
             var rot = Quaternion.LookRotation(fwd, Vector3.up);
             var pos = p + Vector3.up * definition.spawnOffset.y + fwd * definition.spawnOffset.z;
+            // Spawned with no spawning hangar. A client puts an aircraft that names its hangar at that hangar's own spawn
+            // point (Aircraft start, !IsServer), not where the host spawned it: a guest's oversize aircraft appeared
+            // inside the stock hangar, wings through the walls, and broke up. With none named, every PC uses the host's
+            // position. The game uses the spawning hangar for nothing else.
             var aircraft = NetworkSceneSingleton<Spawner>.i.SpawnAircraft(player, definition.unitPrefab, loadout, fuelLevel, livery,
-                pos.ToGlobalPosition(), rot * Quaternion.Euler(definition.restRotation), Vector3.zero, __instance, unit.NetworkHQ, null, 1f, 0.5f);
+                pos.ToGlobalPosition(), rot * Quaternion.Euler(definition.restRotation), Vector3.zero, null, unit.NetworkHQ, null, 1f, 0.5f);   // no spawning hangar: see below
             if (loadout == null)
                 aircraft.Networkloadout = aircraft.weaponManager.SelectAIAircraftWeapons(__instance.parentAirbase);
             SpawnedObject(__instance) = aircraft.gameObject;

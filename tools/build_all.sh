@@ -28,24 +28,44 @@ if [[ "$MODE" == all ]]; then
   step "Blender wing pylons"     "PYLONS|  hsab"        blender_run "$PARTS" --python tools/blender_pylons.py
   step "Blender engine fans"     "FANS"                 blender_run "$PARTS" --python tools/blender_fans.py
   step "Blender hull fix"        "HULLFIX"              blender_run "$PARTS" --python tools/blender_hullfix.py -- "$(winpath "$ROOT/$SRC")"
-  step "Blender cockpit"         "COCKPIT"              blender_run "$PARTS" --python tools/blender_cockpit.py
+  step "Blender inner shell"     "INNERSHELL"           blender_run "$PARTS" --python tools/blender_innershell.py
+  step "Cockpit panel art"       "ATLAS"                "$PYTHON" tools/make_cockpit_atlas.py
+  step "Blender cockpit"         "COCKPIT"            blender_run "$PARTS" --python tools/blender_cockpit.py
   step "Blender exterior atlas"  "ATLAS"                blender_run "$PARTS" --python tools/blender_atlas.py
+  step "Livery masks"            "LIVERY"               blender_run "$PARTS" --python tools/blender_livery_masks.py
   step "Atlas image"             ""                     "$PYTHON" tools/make_atlas.py
   step "Skin damage texture"     "SKIN"                 "$PYTHON" tools/make_skin_detail.py
+  step "Clean livery"            "CLEAN"                "$PYTHON" tools/make_clean_livery.py
+  step "Camouflage liveries"     "LIVERY"               "$PYTHON" tools/make_liveries.py
   if [[ "${B52_SKIP_AO:-0}" != 1 ]]; then              # ~5 min of CPU; B52_SKIP_AO=1 keeps the committed AO map
     step "Blender skin AO"       "AO baked"             blender_run "$PARTS" --python tools/blender_ao.py -- "$(winpath "$ROOT/unity/Mods/B52")"
   fi
-  step "Blender FBX export"      "EXPORTED"             blender_run "$PARTS" --python tools/blender_export.py -- "$(winpath "$ROOT/unity/Mods/B52")"
+  step "Blender LODs"            "LODS"                 blender_run "$PARTS" --python tools/blender_lods.py
+  step "Aircraft icon"           "ICON"                 blender_run "$PARTS" --python tools/blender_icon.py -- "$(winpath "$ROOT/unity/Mods/B52")"
+  step "Blender structure"       "STRUCTURE"            blender_run "$PARTS" --python tools/blender_structure.py
+  step "Damage display masks"    "STATUS"               blender_run "$PARTS" --python tools/blender_status.py -- "$(winpath "$ROOT/unity/Mods/B52/Textures/Status")"
+  step "Damage display image"    ""                     "$PYTHON" tools/make_status_display.py
+  step "Blender tail gun"        "TAILGUN"              blender_run "$PARTS" --python tools/blender_tailgun.py
+  step "Blender shading"         "SHADING total"        blender_run "$PARTS" --python tools/blender_shading.py
+  step "Blender FBX export"  "EXPORTED"             blender_run "$PARTS" --python tools/blender_export.py -- "$(winpath "$ROOT/unity/Mods/B52")"
+  step "Atlas at 8192"           "ATLASHD"              "$PYTHON" tools/make_atlas_hd.py
 fi
 
 if [[ "$MODE" == all || "$MODE" == --from-fbx ]]; then
   link_unity_sources
-  unity_prepare
-  step "Unity prefab" "" unity_run B52Tools.B52Builder.Build "$LOGS/unity_prefab_editor.log"
-  grep -E "error CS" "$LOGS/unity_prefab_editor.log" | head -5 || true
+  if unity6; then                 # game 0.35 on: prefab and bundle in one run (see unity6_job in tools/env.sh)
+    step "Unity 6 prefab and mod bundle" "" unity6_job B52Tools.B52Builder.BuildAllAndExit "$LOGS/unity6_editor.log"
+    MOD_LOG="$LOGS/unity6_editor.log"
+  else
+    unity_prepare
+    step "Unity prefab" "" unity_run B52Tools.B52Builder.Build "$LOGS/unity_prefab_editor.log"
+    grep -E "error CS" "$LOGS/unity_prefab_editor.log" | head -5 || true
+    MOD_LOG="$LOGS/unity_mod_editor.log"
+  fi
   grep -E "FAILED|Saved|Hardpoints|Materials|Livery targets" "$B52_UNITY_PROJECT/B52Build.log" || true
-  step "Unity mod bundle" "" unity_run B52Tools.B52Builder.BuildMod "$LOGS/unity_mod_editor.log"
-  grep -E "\[Blueprinter\] (Built|Missing)|\[B52\] mod built" "$LOGS/unity_mod_editor.log" || true
+  [ -f "$B52_UNITY_PROJECT/B52DonorAudit.md" ] && cp "$B52_UNITY_PROJECT/B52DonorAudit.md" docs/DONOR_AUDIT.md && grep -m1 "Components taken from the donor" docs/DONOR_AUDIT.md
+  unity6 || step "Unity mod bundle" "" unity_run B52Tools.B52Builder.BuildMod "$MOD_LOG"
+  grep -E "\[Blueprinter\] (Built|Missing)|\[B52\] mod built" "$MOD_LOG" || true
   ls -la build/*.nobp
 fi
 

@@ -3,7 +3,9 @@
 # and prints its "[TEST]" lines; exits 1 if any check failed or the scenario did not finish.
 #   tests/ingame/run.sh tests/ingame/b52_flight.txt [timeout s]
 # Installs the dev-only driver (tests/ingame/NODevDriver, never shipped) into BepInEx/plugins/NODevDriverB52, launches the game
-# through Steam if it is not running and waits for Blueprinter to finish loading. Scenarios end with "say END" (and "quit" to
+# if it is not running and waits for Blueprinter to finish loading. Launch: the native Linux build through run_bepinex.sh
+# where the game folder has one (game 0.35 on), else through Steam (LAUNCH=proton: straight through Proton). A game that is
+# already running may be someone else's (you playing, or another session's tests): it is only driven with ATTACH=1. Scenarios end with "say END" (and "quit" to
 # close the game; or QUIT=1 tests/ingame/run.sh ...). "include <file> [args]" pulls in a shared part (spawn.txt, flight.txt).
 # Needs the B-52 installed in BepInEx/plugins (tools/install.sh).
 set -euo pipefail
@@ -12,24 +14,44 @@ scenario="${1:?scenario file}"; timeout="${2:-900}"
 game="${GameDir:-$HOME/.steam/steam/steamapps/common/Nuclear Option}"
 bep="$game/BepInEx"; log="$bep/LogOutput.log"
 
+# the game's process: NuclearOption.exe under Proton (listed as "NuclearOption.e"), NuclearOption.x86_64 natively ("NuclearOption.x")
+game_pid() { pgrep -x "NuclearOption.e" || pgrep -x "NuclearOption.x"; }
+
 dll="$here/NODevDriver/bin/Release/NODevDriverB52.dll"
 if [ ! -f "$dll" ] || [ -n "$(find "$here/NODevDriver" -name '*.cs' -newer "$dll")" ]; then
     (cd "$here/NODevDriver" && dotnet build -c Release -nologo -v q "-p:GameDir=$game" >/dev/null)
 fi
 mkdir -p "$bep/plugins/NODevDriverB52"
 if ! cmp -s "$dll" "$bep/plugins/NODevDriverB52/NODevDriverB52.dll"; then
-    pgrep -x "NuclearOption.e" >/dev/null && echo "note: the driver changed; restart the game to load it" >&2
+    game_pid >/dev/null && echo "note: the driver changed; restart the game to load it" >&2
     cp "$dll" "$bep/plugins/NODevDriverB52/"
 fi
 
-if ! pgrep -x "NuclearOption.e" >/dev/null; then
+if game_pid >/dev/null && [ "${ATTACH:-0}" != 1 ]; then
+    echo "Nuclear Option is already running and this run did not start it: not driving it. Close it first, or ATTACH=1 to drive it." >&2
+    exit 2
+fi
+if ! game_pid >/dev/null; then
     rm -f "$bep/nodev_b52_cmd.txt"   # a stale scenario would start before the menu exists
-    steam -applaunch 2168680 >/dev/null 2>&1 &
+    launch="${LAUNCH:-$([ -x "$game/NuclearOption.x86_64" ] && [ ! -f "$game/NuclearOption.exe" ] && echo native || echo steam)}"
+    if [ "$launch" = native ]; then
+        (cd "$game" && SteamAppId=2168680 setsid ./run_bepinex.sh ./NuclearOption.x86_64 >/dev/null 2>&1 &)
+    elif [ "$launch" = proton ]; then
+        # Straight through Proton, beside the running Steam client rather than through it: each launch through the
+        # Steam client leaves it holding about a dozen more X server connections, and when the X server runs out
+        # (about 256) Wine crashes at startup and the game freezes. Long unattended test runs use this.
+        si="${STEAM_ROOT:-$HOME/.steam/debian-installation}"
+        proton="$(ls -d "$si/steamapps/common/Proton "* 2>/dev/null | sort -V | tail -1)"
+        (cd "$game" && STEAM_COMPAT_CLIENT_INSTALL_PATH="$si" STEAM_COMPAT_DATA_PATH="$si/steamapps/compatdata/2168680" \
+            SteamAppId=2168680 SteamGameId=2168680 WINEDLLOVERRIDES="winhttp=n,b" "$proton/proton" run ./NuclearOption.exe >/dev/null 2>&1 &)
+    else
+        steam -applaunch 2168680 >/dev/null 2>&1 &
+    fi
     echo "launching Nuclear Option..."
-    for _ in $(seq 60); do pgrep -x "NuclearOption.e" >/dev/null && break; sleep 2; done
+    for _ in $(seq 60); do game_pid >/dev/null && break; sleep 2; done
 fi
 # BepInEx starts a new log when the game starts: wait for this run's Blueprinter to finish loading
-t0=$(date -d "$(ps -o lstart= -p "$(pgrep -x "NuclearOption.e" | head -1)")" +%s)
+t0=$(date -d "$(ps -o lstart= -p "$(game_pid | head -1)")" +%s)
 if ! { [ -f "$log" ] && [ "$(stat -c %Y "$log")" -ge "$t0" ] && grep -q "\[Plugin\] Done in" "$log"; }; then
     echo "waiting for the game to load..."
     until [ -f "$log" ] && [ "$(stat -c %Y "$log")" -ge "$t0" ] && grep -q "\[Plugin\] Done in" "$log"; do
@@ -44,7 +66,8 @@ grep -aq "Loading \[NO Dev Driver B-52" "$log" || { echo "the dev driver is not 
 expand() {
     local dir line i; local -a args inc_args; dir="$(dirname "$1")"; args=("${@:2}")
     while IFS= read -r line || [ -n "$line" ]; do
-        if [[ "$line" =~ ^include[[:space:]]+([^[:space:]]+)(.*)$ ]]; then
+        if [[ "$line" =~ ^[[:space:]]*# ]]; then continue                     # a comment
+        elif [[ "$line" =~ ^include[[:space:]]+([^[:space:]]+)(.*)$ ]]; then
             read -r -a inc_args <<< "${BASH_REMATCH[2]}"
             expand "$dir/${BASH_REMATCH[1]}" "${inc_args[@]}"
         else
@@ -70,7 +93,7 @@ mine() { sed -n "/\[TEST\] RUN $id/,\$p" "$log"; }
 until mine | grep -q "\[TEST\] DONE $id"; do
     sleep 3
     if [ $(( $(date +%s) - t0 )) -gt "$timeout" ]; then echo "timed out after ${timeout} s" >&2; break; fi
-    if ! pgrep -x "NuclearOption.e" >/dev/null; then echo "the game closed" >&2; break; fi
+    if ! game_pid >/dev/null; then echo "the game closed" >&2; break; fi
 done
 results=$(mine | grep -a "\[TEST\]\|Exception" | grep -v "\[TEST\] \(RUN\|DONE\) $id" | sed 's/^\[[^]]*\]\s*//')
 echo "$results"
@@ -81,5 +104,5 @@ echo "---"; echo "failed checks: $fails"
 mkdir -p "$here/../../build/logs" && mine > "$here/../../build/logs/ingame_$(basename "$scenario" .txt).log"
 # with QUIT=1 the scenario closes the game: wait until it is gone, so a run started right after doesn't talk to a
 # game that is still shutting down
-if [ "${QUIT:-0}" = 1 ]; then for _ in $(seq 60); do pgrep -x "NuclearOption.e" >/dev/null || break; sleep 2; done; fi
+if [ "${QUIT:-0}" = 1 ]; then for _ in $(seq 60); do game_pid >/dev/null || break; sleep 2; done; fi
 [ "$fails" -eq 0 ] && [ "$ended" -gt 0 ]

@@ -8,7 +8,7 @@ import json, os, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PATH = os.path.join(ROOT, 'nomnom', 'B52J.json')
-GAME_VERSION = '0.34.3'          # the game build the release was tested on
+GAME_VERSION = '0.35'            # the game build the release was tested on
 version, zip_name, sha, category = sys.argv[1:5]
 
 with open(PATH, encoding='utf-8') as f:
@@ -21,7 +21,7 @@ artifact = {
     'gameVersion': GAME_VERSION,
     'downloadUrl': f"https://github.com/{m['githubOwner']}/{m['githubRepoName']}/releases/download/v{version}/{zip_name}",
     'hash': f'sha256:{sha}',
-    'extends': {'id': 'com.nikkorap.blueprinter', 'version': '2.1.1'},
+    'extends': {'id': 'com.nikkorap.blueprinter', 'version': '2.2.1'},
 }
 m['artifacts'] = [artifact] + [a for a in m.get('artifacts', []) if a.get('version') != version]
 with open(PATH, 'w', encoding='utf-8', newline='\n') as f:

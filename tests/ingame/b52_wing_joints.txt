@@ -1,0 +1,21 @@
+# EX20: the joints between wing parts (wingroot/wing1 at 7.6 m out, wing1/wing2 at 15.1 m, wing2/wingtip at 22.4 m,
+# and the flaps), seen at grazing angles from above, where the parts' open cut ends used to show the sky as a hairline
+say START B-52J wing joints at grazing angles
+include spawn.txt B52J
+expectac B52J
+wait 3
+tod 13
+wait 2
+# The joints run chordwise (each part is cut at a span station), so a crack only shows looking along the span across
+# it: each part's pivot sits at its inboard joint, and the camera is a few metres inboard or outboard of it (aircraft
+# frame: the left wing is -x), a metre above the skin, looking across the joint at about 10 deg. Shots along the
+# chord (the first version) see the crack edge-on.
+camat wing1_L 6 1.0 -1 30 b52_joint_w1_in.png
+camat wing1_L -6 1.0 -1 30 b52_joint_w1_out.png
+camat wing2_L 5 0.9 -1 30 b52_joint_w2_in.png
+camat wing2_L -5 0.9 -1 30 b52_joint_w2_out.png
+camat wingtip_L 4 0.8 -1 30 b52_joint_tip_in.png
+camat wingtip_L -4 0.8 -1 30 b52_joint_tip_out.png
+camat flap2_L 4 0.8 -2 30 b52_joint_flap_in.png
+camat wing1_R -6 1.0 -1 30 b52_joint_w1R_in.png
+say END

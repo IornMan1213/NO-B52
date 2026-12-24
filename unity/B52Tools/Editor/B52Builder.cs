@@ -17,7 +17,7 @@ namespace B52Tools
     /// template is remapped or cleared.
     /// Run: Unity -batchmode -executeMethod B52Tools.B52Builder.Build
     /// </summary>
-    public static class B52Builder
+    public static partial class B52Builder
     {
         const string ModDir = "Assets/Blueprinter/Mods/B52";
         const string Fbx = ModDir + "/B52.fbx";
@@ -102,12 +102,14 @@ namespace B52Tools
                 ConfigureFbx();
                 EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
                 var tmpl = Spawn(TemplatePrefab); tmplRoot = tmpl.transform;
+                B52DonorAudit.Begin(tmplRoot);
                 var ours = Spawn(Fbx);
                 ourRoot = ours.transform.Find("B52") ?? ours.transform;
                 if (ourRoot != ours.transform) { ourRoot.SetParent(null, true); Object.DestroyImmediate(ours); }
                 ourRoot.name = "B52";
                 if (!AssetDatabase.IsValidFolder(Gen)) AssetDatabase.CreateFolder(ModDir, "Generated");
                 NormalizeFrames();
+                TakeTailGun();
 
                 CopyRoot();
                 foreach (var p in Parts) CopyPart(p.ours, p.donor, p.comps);
@@ -124,17 +126,26 @@ namespace B52Tools
                 ApplyPhysics();
                 WireJoints();
                 AddColliders();
+                SpecParts();
+                SpecStructure();
                 RemapReferences();
                 FixLeftovers();
+                SpecSystems();
+                SpecAudioAndLights();
+                SpecEffects();
+                SpecVapor();
                 ClearLiveryTargets();
                 Object.DestroyImmediate(tmplRoot.gameObject);
 
                 ConvertMaterials();
                 SetLiveryTargets();
+                BuildLods();
                 var prefabPath = ModDir + "/B52.prefab";
                 var prefab = PrefabUtility.SaveAsPrefabAsset(ourRoot.gameObject, prefabPath);
                 Note("Saved " + prefabPath);
                 MakeDefinition(prefab);
+                B52DonorAudit.Write(ourRoot, TemplatePrefab, "B52DonorAudit.md", DoNotShip);
+                Note("Donor audit: B52DonorAudit.md");
                 MakeOps();
                 AssetDatabase.SaveAssets();
             }
@@ -180,6 +191,7 @@ namespace B52Tools
             var c = dst.AddComponent(src.GetType());
             if (c == null) { Note($"  ! could not add {src.GetType().Name} to {dst.name}"); return null; }
             EditorUtility.CopySerialized(src, c);
+            B52DonorAudit.Copied(src, c);
             if (!Remap.ContainsKey(src)) Remap[src] = c;
             return c;
         }
@@ -190,7 +202,41 @@ namespace B52Tools
         {
             var so = SO(o); var p = so.FindProperty(prop);
             if (p == null) { Note($"  ! {o.GetType().Name}.{prop} not found"); return; }
+            // A single setting set here is the B-52's choice even where it equals the donor's. For a group (a struct or
+            // an array) only the settings the edit actually changed count, so a field left as it was stays the donor's
+            // in the audit.
+            // (Unity reports object references and vectors as having children too: those are single settings.)
+            bool group = p.propertyType == SerializedPropertyType.Generic || (p.isArray && p.propertyType != SerializedPropertyType.String);
+            var before = group ? Leaves(p) : null;
             act(p); so.ApplyModifiedPropertiesWithoutUndo();
+            if (!group) { B52DonorAudit.Chose(o, prop); return; }
+            var after = Leaves(SO(o).FindProperty(prop));
+            foreach (var kv in after)
+                if (!before.TryGetValue(kv.Key, out var v) || v != kv.Value) B52DonorAudit.Chose(o, kv.Key);
+        }
+
+        // Every leaf setting under a property, with a printable value, for telling what an edit changed.
+        static Dictionary<string, string> Leaves(SerializedProperty p)
+        {
+            var d = new Dictionary<string, string>();
+            if (p == null) return d;
+            var it = p.Copy(); var end = p.GetEndProperty();
+            bool enter = true;
+            while (it.Next(enter) && !SerializedProperty.EqualContents(it, end))
+            {
+                enter = it.propertyType == SerializedPropertyType.Generic || (it.isArray && it.propertyType != SerializedPropertyType.String);
+                if (it.isArray && it.propertyType != SerializedPropertyType.String) d[it.propertyPath + ".Array.size"] = it.arraySize.ToString();
+                if (enter) continue;
+                string v;
+                switch (it.propertyType)
+                {
+                    case SerializedPropertyType.ObjectReference: v = it.objectReferenceValue ? it.objectReferenceValue.GetInstanceID().ToString() : "null"; break;
+                    case SerializedPropertyType.AnimationCurve: v = it.animationCurveValue == null ? "null" : string.Join(";", it.animationCurveValue.keys.Select(k => $"{k.time},{k.value},{k.inTangent},{k.outTangent}")); break;
+                    default: try { v = it.boxedValue?.ToString() ?? "null"; } catch { v = "?"; } break;
+                }
+                d[it.propertyPath] = v;
+            }
+            return d;
         }
 
         static void SetF(Object o, string prop, float v) => Set(o, prop, p => p.floatValue = v);
@@ -226,12 +272,23 @@ namespace B52Tools
             imp.bakeAxisConversion = true;
             imp.materialImportMode = ModelImporterMaterialImportMode.ImportViaMaterialDescription;
             imp.SaveAndReimport();
-            // The exterior atlas (and livery template) is 4096 px; Unity would import it at 2048.
+            // The exterior atlas is 8192 px (tools/make_atlas_hd.py: the paintings enlarged and sharpened); Unity would
+            // import it at 2048. Crunched DXT keeps the download near the old 4096 BC7 one; the paint is soft colour,
+            // so crunch's slight loss doesn't show.
             if (AssetImporter.GetAtPath(ModDir + "/Textures/B52_atlas.png") is TextureImporter ti)
             {
-                ti.maxTextureSize = 4096; ti.textureCompression = TextureImporterCompression.CompressedHQ;
+                ti.maxTextureSize = 8192; ti.textureCompression = TextureImporterCompression.Compressed;
+                ti.crunchedCompression = true; ti.compressionQuality = 80; ti.anisoLevel = 4;
                 ti.mipmapEnabled = true; ti.isReadable = false; ti.SaveAndReimport();
             }
+            // The extra liveries (ExtraLiveries): same size, plain DXT1 rather than BC7, so each adds about half as much
+            // to the download; flat paint looks the same either way.
+            foreach (var (_, file, _, _) in ExtraLiveries)
+                if (AssetImporter.GetAtPath(ModDir + "/Textures/" + file) is TextureImporter tc)
+                {
+                    tc.maxTextureSize = 4096; tc.textureCompression = TextureImporterCompression.Compressed;
+                    tc.mipmapEnabled = true; tc.isReadable = false; tc.SaveAndReimport();
+                }
             // Skin detail maps on the same atlas layout (tools/blender_ao.py, tools/make_skin_detail.py). No normal map:
             // one made from the atlas embossed the printed markings and dirt, so they looked like dents.
             void Tex(string file, int size, bool srgb)
@@ -243,6 +300,22 @@ namespace B52Tools
             }
             Tex("B52_atlas_ao.png", 2048, false);
             Tex("B52_atlas_dmg.png", 2048, true);
+            Tex("B52_atlas_ms.png", 2048, false);
+            if (AssetImporter.GetAtPath(ModDir + "/Textures/B52_atlas_dmg_n.png") is TextureImporter tn)
+            {
+                // dents round the damage map's holes (not made from the paint, so no markings are embossed)
+                tn.textureType = TextureImporterType.NormalMap; tn.maxTextureSize = 2048;
+                tn.textureCompression = TextureImporterCompression.CompressedHQ; tn.mipmapEnabled = true; tn.SaveAndReimport();
+            }
+            // The cockpit's plain-colour palettes (tools/blender_cockpit.py, planner CK3): tiny, read one texel per face,
+            // so no filtering, mip-maps or compression.
+            foreach (var (file, srgb) in new[] { ("cp_palette.png", true), ("cp_palette_ms.png", false) })
+                if (AssetImporter.GetAtPath(ModDir + "/Textures/" + file) is TextureImporter p)
+                {
+                    p.textureType = TextureImporterType.Default; p.sRGBTexture = srgb; p.filterMode = FilterMode.Point;
+                    p.textureCompression = TextureImporterCompression.Uncompressed; p.mipmapEnabled = false;
+                    p.isReadable = false; p.SaveAndReimport();
+                }
         }
 
         /// <summary>The FBX nodes arrive with a +90 deg X axis-conversion rotation on every frame. Bake it into
@@ -324,6 +397,8 @@ namespace B52Tools
                 if (c is Transform) continue;
                 var tn = c.GetType().Name;
                 if (tn == "SwingWingController") continue;
+                // The donor's collider is its own fuselage's collision mesh: the B-52's centre section gets its own (AddColliders).
+                if (tn == "MeshCollider") continue;
                 CopyComponent(c, ourRoot.gameObject);
             }
             Note("Root components: " + string.Join(", ", ourRoot.GetComponents<Component>().Select(c => c.GetType().Name)));
@@ -348,6 +423,14 @@ namespace B52Tools
             // Root-level effect objects
             foreach (var n in new[] { "vaporCone", "CoM", "contactSparks", "downwash", "aimTarget", "weaponBay_forward", "weaponBay_combined" })
                 Move(n, ourRoot);
+            // Game 0.35: the aircraft's flight sounds (Aircraft.turbineAirAudio, intake and exhaust air, with
+            // useDirectionalAudio), six sources on one object at the donor's origin. The game reads them without a
+            // check, so they come along with Aircraft's references to them (0.34's donor has none).
+            if (Find(tmplRoot, "AircraftAudio"))
+            {
+                Move("AircraftAudio", ourRoot);
+                Find(ourRoot, "AircraftAudio").localPosition = Vector3.zero;
+            }
             var cockpit = Find(ourRoot, "cockpit");
             foreach (var n in new[] { "WSO", "Pilot" })
                 Move(n, cockpit);
@@ -389,6 +472,7 @@ namespace B52Tools
 
             // Place the crew at the pilot / copilot eye points (Pilot = left seat, WSO = right seat).
             PlaceAt("Pilot", "eye_L"); PlaceAt("WSO", "eye_R");
+            AddCrew();
             // Put the CoM at ~25% MAC (between the forward and aft main gear, nearer the wing box).
             var com = Find(ourRoot, "CoM");
             if (com) com.position = new Vector3(0f, 0.3f, 5.8f);
@@ -406,6 +490,51 @@ namespace B52Tools
             var t = Find(tmplRoot, name);
             if (!t) { Note($"  ! subsystem missing: {name}"); return; }
             t.SetParent(newParent, true);
+        }
+
+        // The rest of the B-52H crew, at their stations (eye points in Blender metres, tools/blender_cockpit.py frame:
+        // x right, y forward, z up; the pilots' eyes are at (+-0.55, 24.31, 0.77)).
+        // - EWO: the aft-facing seat on the left of the upper deck (seat_aft_L at y 22.25; the head leans back toward
+        //   the seat back, 0.18 m from the seat as on the pilots' seats). The right aft seat (the old gunner's, now
+        //   the instructor's) stays empty: six seats, five crew.
+        // - Radar navigator (left) and navigator (right): side by side on the lower deck under the flight deck, facing
+        //   forward, on downward ejection seats (B52Systems.DownwardSeats). Their deck floor is at z -2.10, just above the belly skin.
+        static readonly (string name, Vector3 eye, float yaw)[] Stations =
+        {
+            ("EWO", new Vector3(-0.55f, 22.43f, 0.77f), 180f),
+            ("RadarNav", new Vector3(-0.45f, 23.70f, -1.05f), 0f),
+            ("Navigator", new Vector3(0.45f, 23.70f, -1.05f), 0f),
+        };
+
+        static void AddCrew()
+        {
+            var ac = ourRoot.GetComponent(T("Aircraft"));
+            var pilotT = T("Pilot");
+            var pilot = Find(ourRoot, "Pilot"); var wso = Find(ourRoot, "WSO");
+            var eyeL = Find(ourRoot, "eye_L"); var eyeR = Find(ourRoot, "eye_R");
+            if (!ac || !pilot || !wso || !eyeL || !eyeR) { Note("  ! crew: missing Aircraft, Pilot, WSO or eye points"); return; }
+            // Blender -> aircraft frame from the two eye points: their difference is Blender +x.
+            var right = (eyeR.position - eyeL.position).normalized;
+            Vector3 ToWorld(Vector3 b) => eyeL.position + right * (b.x + 0.55f) + ourRoot.forward * (b.y - 24.31f) + ourRoot.up * (b.z - 0.77f);
+            var head = Find(wso, "helmetCamPoint2");
+            var headLocal = head ? Quaternion.Inverse(wso.rotation) * (head.position - wso.position) : new Vector3(0, 0.75f, 0);
+            var crew = new List<Object> { pilot.GetComponent(pilotT), wso.GetComponent(pilotT) };
+            foreach (var (name, eye, yaw) in Stations)
+            {
+                var go = Object.Instantiate(wso.gameObject, wso.parent);
+                B52DonorAudit.Cloned(wso.gameObject, go);
+                go.name = name;
+                var rot = ourRoot.rotation * Quaternion.Euler(0, yaw, 0);
+                go.transform.rotation = rot;
+                go.transform.position = ToWorld(eye) - rot * headLocal;
+                crew.Add(go.GetComponent(pilotT));
+                Note($"  crew {name} at {ourRoot.InverseTransformPoint(go.transform.position):F2}, facing {(yaw == 0 ? "forward" : "aft")}");
+            }
+            // Every B-52 crew station has an ejection seat. The donor bomber's crew bail out (no seats): left like that,
+            // all five climbed out of the side one by one, 1.5 s apart.
+            foreach (var c in crew) Set(c, "ejectionSeat", p => p.boolValue = true);
+            SetRefArray(ac, "pilots", crew);
+            Note($"Crew: {crew.Count} ({string.Join(", ", crew.Select(c => ((Component)c).name))})");
         }
 
         static void PlaceAt(string crew, string eye)
@@ -436,6 +565,7 @@ namespace B52Tools
                     float sgn = pod.EndsWith("_L") ? -1f : 1f;
                     float ex = sgn * (inboard ? (k == 0 ? 10.93f : 12.21f) : (k == 0 ? 18.08f : 19.39f));
                     var go = Object.Instantiate(srcEngine.gameObject, p);
+                    B52DonorAudit.Cloned(srcEngine.gameObject, go);
                     go.name = "engine" + n;
                     go.transform.position = new Vector3(ex, inboard ? -0.6f : -0.2f, inboard ? 11.7f : 6.35f);
                     go.transform.rotation = ourRoot.rotation;
@@ -443,9 +573,9 @@ namespace B52Tools
                     SetF(tf, "staticThrust", 75600f);          // F130: ~17,000 lbf
                     Set(tf, "altitudeThrust", q => q.animationCurveValue = F130Altitude());
                     Set(tf, "speedThrust", q => q.animationCurveValue = F130Speed());
-                    SetF(tf, "spoolRate", 260f);                 // big high-bypass fans spool slowly
                     // Exhaust nozzle at the back of the engine: drives the IR signature and heat haze (no afterburner).
                     var nz = Object.Instantiate(srcNozzle, p);
+                    B52DonorAudit.Cloned(srcNozzle, nz);
                     nz.name = "nozzle" + n;
                     nz.transform.position = go.transform.position - ourRoot.forward * 2.6f;
                     nz.transform.rotation = srcNozzle.transform.rotation;
@@ -456,11 +586,26 @@ namespace B52Tools
                     SetRef(jn, "part", p.GetComponent(T("UnitPart")));
                     SetRef(jn, "engine", go);
                     SetRef(jn, "turbojet", null);
-                    SetRef(jn, "failureEffect", null);
+                    // failureEffect stays: the game's turbine fire, which JetNozzle spawns when its engine fails (null threw
+                    // there and cut short whatever failed the engine, e.g. a pod coming off).
                     SetRefArray(jn, "vectorTransforms", new Object[0]);
                     SetRefArray(tf, "nozzles", new Object[] { jn });
-                    Set(tf, "criticalParts", q => q.arraySize = 0);
+                    B52DonorAudit.Chose(tf, "nozzles");      // one exhaust nozzle per engine
+                    // The pod is the engine's critical part: once the pod is down to 60 hp every further point of damage
+                    // to it reaches both its engines, and a pod that comes off takes its engines with it (100 damage).
+                    var podPart = p.GetComponent(T("UnitPart"));
+                    Set(tf, "criticalParts", q =>
+                    {
+                        q.arraySize = 1;
+                        var c = q.GetArrayElementAtIndex(0);
+                        c.FindPropertyRelative("part").objectReferenceValue = podPart;
+                        c.FindPropertyRelative("threshold").floatValue = 60f;
+                        c.FindPropertyRelative("weight").floatValue = 1f;
+                    });
+                    // F130 core: a bigger engine than the donor's, still the softest thing in the pod.
+                    SetArmor(tf, 5f, 3f, 3f, 2f);
                     SetRefArray(tf, "vectoringTransforms", new Object[0]);
+                    B52DonorAudit.Chose(tf, "vectoringTransforms"); B52DonorAudit.Chose(jn, "vectorTransforms");   // fixed nozzles: nothing vectors
                     SetF(tf, "fuelConsumptionMin", 0.08f * 0.7f);
                     SetF(tf, "fuelConsumptionMax", 0.95f * 0.7f);   // CERP: ~30% better than TF33
                     var part = p.GetComponent(T("UnitPart"));
@@ -470,16 +615,34 @@ namespace B52Tools
                     // (FastBomber1 has four engines). Keep them on the first engine of each pod, pitched a little
                     // differently per pod, and silence the second (it still runs and burns fuel, it just makes no sound).
                     int podIndex = (n - 1) / 2;
-                    if (k == 0)
-                        SetF(tf, "turbineMaxPitch", SO(tf).FindProperty("turbineMaxPitch").floatValue * (0.97f + 0.02f * podIndex));
-                    else
+                    if (SO(tf).FindProperty("turbineSpoolAudio") != null)
                     {
-                        var turbine = SO(tf).FindProperty("turbineAudio").objectReferenceValue as AudioSource;
-                        if (turbine) turbine.volume = 0f;
-                        SetF(jn, "thrustMaxVolume", 0f);
+                        // Game 0.35: a spool source (on the engine, cloned with it) and an intake source (on the donor's
+                        // nacelle, outside the clone: every engine would share the donor's). Each engine gets its own
+                        // intake source on its own object. The game sets both volumes every frame from
+                        // turbineAudioVolume, so that is what silences the second engine of each pod.
+                        var srcTf = srcEngine.GetComponent(T("Turbofan"));
+                        var donorIntake = SO(srcTf).FindProperty("turbineIntakeAudio").objectReferenceValue as AudioSource;
+                        var intake = go.AddComponent<AudioSource>();
+                        if (donorIntake) EditorUtility.CopySerialized(donorIntake, intake);
+                        SetRef(tf, "turbineIntakeAudio", intake);
+                        if (k != 0) SetF(tf, "turbineAudioVolume", 0f);
                     }
+                    else if (k != 0)
+                    {
+                        var turbine = SO(tf).FindProperty("turbineAudio")?.objectReferenceValue as AudioSource;   // game 0.34
+                        if (turbine) turbine.volume = 0f;
+                    }
+                    SpecEngine(tf, jn, n, k != 0, podIndex);
                     var cap = go.GetComponent<CapsuleCollider>();
-                    if (cap) { cap.direction = 2; cap.radius = 0.75f; cap.height = 4.5f; cap.center = Vector3.zero; }
+                    // Hit volume of the engine inside its nacelle: the F130's fan case (about 1.3 m across) and core, 4.5 m long.
+                    if (cap)
+                    {
+                        cap.direction = 2; cap.radius = 0.68f; cap.height = 4.5f; cap.center = Vector3.zero; cap.isTrigger = false;
+                        foreach (var f in new[] { "m_Material", "m_IncludeLayers", "m_ExcludeLayers", "m_LayerOverridePriority", "m_IsTrigger",
+                                                  "m_ProvidesContacts", "m_Radius", "m_Height", "m_Direction", "m_Center" })
+                            B52DonorAudit.Chose(cap, f);
+                    }
                     n++;
                 }
             }
@@ -585,7 +748,9 @@ namespace B52Tools
                 SetF(lg, "foldSpeed", outrigger ? 30f : 25f);                   // ~3.6 s fold for the mains
                 Set(lg, "steering", p => p.boolValue = k[0] == 'F');   // the forward trucks steer (taxi)
                 Set(lg, "braked", p => p.boolValue = !outrigger);
-                SetF(lg, "steeringLock", 25f);
+                // Truck steering for taxiing, +-45 deg: at 25 deg over the B-52's 15 m wheelbase it turned on a 32 m
+                // radius, and the AI, unable to line up at the runway entrance, circled it for minutes.
+                SetF(lg, "steeringLock", 45f);
                 SetF(lg, "steeringSpeed", 30f);                 // the main-gear donor has 0, which locks the trucks
                 SetF(lg, "aligningStrength", 2f);
                 SetF(lg, "differentialBrakeFactor", 0f);        // all trucks are on the centreline; the donor's value braked every truck on any rudder input
@@ -800,13 +965,16 @@ namespace B52Tools
                 SetRef(cs, "visibleMesh", vis.gameObject);
                 if (name.StartsWith("spoilers"))
                 {
-                    // The aero surface stays hidden (it swings both ways); B52Systems.SpoilerDriver raises this
-                    // visible copy only on the wing whose spoilers go up.
+                    // The aero surface stays hidden (it swings both ways); B52Systems.SpoilerDriver raises the seven
+                    // panels (spoilerPanels_<side><n>, separate objects in the FBX, each hinged on its own front edge)
+                    // only on the wing whose spoilers go up. They are cut from the wing's skin, so they are always
+                    // shown: lying flat they are the wing's top surface.
                     var vr2 = vis.GetComponent<MeshRenderer>();
-                    var panel = Child(t, "spoilerPanels_" + name.Substring(name.Length - 1), vis.position, vis.rotation);
-                    panel.gameObject.AddComponent<MeshFilter>().sharedMesh = vis.GetComponent<MeshFilter>().sharedMesh;
-                    var pr2 = panel.gameObject.AddComponent<MeshRenderer>(); pr2.sharedMaterials = vr2.sharedMaterials; pr2.enabled = false;
                     if (vr2) vr2.enabled = false;
+                    int nPanels = 0;
+                    foreach (Transform c in t)
+                        if (c.name.StartsWith("spoilerPanels_")) { var r = c.GetComponent<MeshRenderer>(); if (r) r.enabled = true; nPanels++; }
+                    if (nPanels != 7) Note($"  ! {name}: {nPanels} spoiler panels in the FBX, expected 7 (run tools/blender_prep.py)");
                 }
                 SetRef(cs, "attachedSurface", t.GetComponent(T("UnitPart")));
                 SetF(cs, "pitchRange", pitch); SetF(cs, "rollRange", roll); SetF(cs, "yawRange", yaw);
@@ -859,7 +1027,7 @@ namespace B52Tools
                 }
                 SetRef(hld, "aeroPart", t.GetComponent(T("AeroPart")));
                 SetRef(hld, "swingWingController", null);
-                SetF(hld, "deployedArea", Phys[f].area * 1.0f);     // Fowler flaps slide aft: about double the area
+                SetF(hld, "deployedArea", Phys[f].area * FlapExtraArea);   // Fowler flaps slide aft; see FlapExtraArea
                 SetF(hld, "speedDeployed", 105f);                    // fully down below 204 kt (heavy lift-off ~180 kt)
                 SetF(hld, "speedRetracted", 130f);                   // fully up by 253 kt
                 // Camber the wing section aft of the CoM-ish line that each flap really sits on. The wing root's
@@ -885,7 +1053,15 @@ namespace B52Tools
         }
 
         const float WingIncidence = 6f;
-        const float FlapInnerCamber = 10f, FlapOwnCamber = 10f;   // 6 + 10 = 16 deg, just under the 17 deg CLmax
+        // Flaps: camber (each section's lift frame turned down) plus area (the Fowler flaps slide aft), on the flapped
+        // section (B52FlappedLift). With 10 deg of camber on the plain wing curve the cambered sections sat a degree short
+        // of their 17 deg stall with the body level: above 1 deg angle of attack the flapped wing gained 4 t of lift per
+        // degree against 12 clean, and at 140 kt a 150 t B-52 needed 10 deg and 17 of the elevator's 20 deg just to hold
+        // height (a 170 t one more than it had). Nothing was left to flare with, and AI B-52s sank onto the runway with
+        // the stick held back (FP9). With 8 deg on the flapped section, 150 t at 140 kt needs 2.6 deg and 8 deg of
+        // elevator, 4 deg more gives 1.4 g, and level lift-off speed is a little lower than before (tools/trim_check.py).
+        const float FlapInnerCamber = 8f, FlapOwnCamber = 8f;
+        const float FlapExtraArea = 2.0f;     // deployed area added, times the flap's own: 3 times the flap area in all
 
         static AnimationCurve Linear(params float[] kv)
         {
@@ -903,6 +1079,12 @@ namespace B52Tools
         // High-aspect-ratio B-52 wing (AR 8.5): CL slope ~5/rad, CLmax ~1.45, induced drag rising with lift.
         static AnimationCurve B52Lift() => Linear(-3.14159f, 0, -1.57f, 0, -0.785f, -1.1f, -0.45f, -1.0f, -0.30f, -1.45f, -0.22f, -1.1f, 0, 0,
                                                   0.22f, 1.1f, 0.30f, 1.45f, 0.45f, 1.0f, 0.785f, 1.1f, 1.57f, 0, 3.14159f, 0);
+        // The flapped section (flap panels, and the inner wing while the flaps are down): the wing's curve up to 17 deg,
+        // then on to CL 1.75 at 23 deg before it stalls. A slotted flap raises the maximum lift and lowers the stall
+        // angle only a little; turning the wing's own curve by the flap camber lowered the stall angle by all of it.
+        static AnimationCurve B52FlappedLift() => Linear(-3.14159f, 0, -1.57f, 0, -0.785f, -1.1f, -0.52f, -1.15f, -0.40f, -1.75f, -0.30f, -1.45f,
+                                                         -0.22f, -1.1f, 0, 0, 0.22f, 1.1f, 0.30f, 1.45f, 0.40f, 1.75f, 0.52f, 1.15f, 0.785f, 1.1f,
+                                                         1.57f, 0, 3.14159f, 0);
         static AnimationCurve B52Drag() => Linear(-3f, 0, -1.49f, 0.6f, -0.30f, 0.13f, -0.20f, 0.06f, -0.10f, 0.022f, 0, 0.010f,
                                                   0.10f, 0.022f, 0.20f, 0.06f, 0.30f, 0.13f, 1.49f, 0.6f, 3f, 0);
         // Rolls-Royce F130 (high bypass): lapse with altitude and airspeed.
@@ -974,6 +1156,7 @@ namespace B52Tools
             var src = Find(tmplRoot, "cockpit_int").GetComponent(T("Cockpit"));
             var ck = CopyComponent(src, ci.gameObject);
             MapGO(Find(tmplRoot, "cockpit_int"), ci);
+            B52DonorAudit.Chose(ck, "joysticks"); B52DonorAudit.Chose(ck, "throttles");   // the two yokes and eight throttle levers, set below
             Set(ck, "joysticks", p =>
             {
                 var yokes = new[] { "yoke_L", "yoke_R" };
@@ -1013,13 +1196,24 @@ namespace B52Tools
                 var tacFilter = tac.GetComponent<MeshFilter>();
                 if (tacFilter) Object.DestroyImmediate(tacFilter);
             }
+            // Game 0.35: the tactical screen's own sound source (TacScreenAudioSource); a cockpit without one skips the
+            // start-up sequence and leaves the HUD's start-up box on screen. At our centre display. (Not in 0.34.)
+            var tacAudio = Find(tmplRoot, "TacScreenAudioSource");
+            if (tacAudio)
+            {
+                tacAudio.SetParent(ci, true);
+                if (scr) tacAudio.position = scr.position;
+            }
 
             // Aircraft renderer lists: interior vs exterior. In cockpit view the game hides every exterior renderer
             // (Aircraft.SetCockpitRenderers), so this lists only the cockpit section's own outer skin, which would cover
             // the windows from inside. Listing every renderer hid the wings and engines from the cockpit.
             var ac = ourRoot.GetComponent(T("Aircraft"));
             var cockpitPart = Find(ourRoot, "cockpit").GetComponent(T("UnitPart"));
-            var interior = ci.GetComponentsInChildren<Renderer>(true).Cast<Object>().ToList();
+            // The game turns cockpitRenderers off outside cockpit view, so listing the interior there left the windows
+            // showing an empty, black cabin from outside. The flight deck stays on in every view (the far LOD drops it),
+            // so other players and the external camera see the real panels, seats and crew through the glass.
+            var interior = new List<Object>();
             var exterior = ourRoot.GetComponentsInChildren<Renderer>(true).Where(r => !r.transform.IsChildOf(ci)
                 && r.GetComponentInParent(T("UnitPart")) == cockpitPart
                 && !(r is SkinnedMeshRenderer) && !(r is ParticleSystemRenderer)).Cast<Object>().ToList();
@@ -1029,6 +1223,7 @@ namespace B52Tools
             SetRef(ac, "weaponManager", Find(ourRoot, "cockpit").GetComponent(T("WeaponManager")));
             SetRefArray(ac, "canopies", new Object[0]);
             Note($"Cockpit: {interior.Count} interior / {exterior.Count} exterior renderers");
+            WireWarningLights(ci, scr, ac);
 
             // The game draws cockpits with a second camera that only renders its cockpit layers and has a near plane
             // of a few centimetres; the main camera's is much further out. Our interior came in from the FBX on
@@ -1040,6 +1235,58 @@ namespace B52Tools
             foreach (var t in ci.GetComponentsInChildren<Transform>(true))
                 if (t.gameObject.layer == 0) { t.gameObject.layer = CockpitAndExternal; moved++; }
             Note($"Cockpit: {moved} interior objects moved to the CockpitAndExternal layer");
+        }
+
+        /// <summary>Game 0.35: the HUD's terrain-warning readout (PhysicalTerrainWarning) listens to the aircraft's
+        /// CockpitWarningLights without checking that there is one. The B-52 had none, so its start-up threw as it
+        /// spawned and stopped short: no fuel, no weapons, engines off. The donor's sits on its cockpit_int, lighting a
+        /// strip across its panel and sounding the terrain call-out. The B-52 gets the same component and call-out, and a
+        /// lamp of its own (the donor's strip is cut for the donor's panel): a band along the top of the centre display,
+        /// dark until the warning comes on.</summary>
+        static void WireWarningLights(Transform ci, Transform scr, Component ac)
+        {
+            var src = Find(tmplRoot, "cockpit_int").GetComponent(T("CockpitWarningLights"));
+            if (!src) { Note("Warning lights: the donor has none (game 0.34), none added"); return; }
+            var warn = CopyComponent(src, ci.gameObject);
+            SetRef(warn, "aircraft", ac);
+            SetRefArray(warn, "lightRenderers", new Object[0]);     // missile-warning lamps: the donor has none either
+            B52DonorAudit.Chose(warn, "terrainWarningClip");        // the game's own terrain call-out, kept on purpose
+            SetRef(ac, "cockpitWarningLights", warn);
+
+            var mf = scr ? scr.GetComponent<MeshFilter>() : null;
+            var screenMesh = mf ? mf.sharedMesh : null;
+            if (!screenMesh) { Note("  ! no centre display mesh: the terrain warning has no lamp"); return; }
+            var verts = screenMesh.vertices.Select(v => scr.TransformPoint(v)).ToArray();
+            var c = verts.Aggregate(Vector3.zero, (s, v) => s + v) / verts.Length;
+            var n = screenMesh.normals.Aggregate(Vector3.zero, (s, v) => s + scr.TransformDirection(v)).normalized;
+            if (n == Vector3.zero) n = -ourRoot.forward;
+            if (Vector3.Dot(n, ourRoot.forward) > 0f) n = -n;      // the face the crew see, looking forward
+            var up = Vector3.ProjectOnPlane(ourRoot.up, n).normalized;
+            var right = Vector3.Cross(n, up);
+            float top = verts.Max(v => Vector3.Dot(v - c, up));
+            float half = verts.Max(v => Mathf.Abs(Vector3.Dot(v - c, right))) * 0.85f;
+            const float h = 0.022f;                                 // a 22 mm band, 3 mm proud of the glass
+            var lamp = Child(ci, "terrainWarningLight", c + up * (top - h * 0.5f - 0.004f) + n * 0.003f, Quaternion.LookRotation(-n, up));
+            var mesh = new Mesh { name = "B52_terrain_lamp" };
+            // Two faces back to back (front towards the crew, local -z), each with its own normals.
+            mesh.vertices = new[] {
+                new Vector3(-half, -h / 2, 0), new Vector3(half, -h / 2, 0), new Vector3(-half, h / 2, 0), new Vector3(half, h / 2, 0),
+                new Vector3(-half, -h / 2, 0), new Vector3(half, -h / 2, 0), new Vector3(-half, h / 2, 0), new Vector3(half, h / 2, 0) };
+            mesh.normals = new[] { Vector3.back, Vector3.back, Vector3.back, Vector3.back, Vector3.forward, Vector3.forward, Vector3.forward, Vector3.forward };
+            mesh.uv = new[] { new Vector2(0, 0), new Vector2(1, 0), new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, 0), new Vector2(1, 0), new Vector2(0, 1), new Vector2(1, 1) };
+            mesh.triangles = new[] { 0, 3, 1, 3, 0, 2, 4, 5, 7, 7, 6, 4 };
+            mesh.RecalculateBounds();
+            var path = Gen + "/B52_terrain_lamp.asset";
+            AssetDatabase.DeleteAsset(path); AssetDatabase.CreateAsset(mesh, path);
+            lamp.gameObject.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var mr = lamp.gameObject.AddComponent<MeshRenderer>();
+            var donorLamp = Find(tmplRoot, "terrainWarningLight");
+            var donorRenderer = donorLamp ? donorLamp.GetComponent<Renderer>() : null;
+            if (donorRenderer) mr.sharedMaterial = donorRenderer.sharedMaterial;   // the game's TerrainWarningLight
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; mr.receiveShadows = false;
+            mr.enabled = false;
+            SetRef(warn, "terrainWarningRenderer", mr);
+            Note($"Warning lights: CockpitWarningLights on cockpit_int, terrain lamp {half * 2f:F2} x {h:F3} m along the top of {scr.name}");
         }
 
         static void ApplyPhysics()
@@ -1055,15 +1302,151 @@ namespace B52Tools
                 SetF(ap, "dragArea", kv.Value.drag);
                 totalMass += kv.Value.mass; totalArea += kv.Value.area;
                 var ft = t.GetComponent(T("FuelTank"));
-                if (ft) { SetF(ft, "fuelCapacity", kv.Value.fuel); totalFuel += kv.Value.fuel; }
-                else if (kv.Value.fuel > 0)
+                if (kv.Value.fuel > 0)
                 {
-                    var donor = Find(tmplRoot, "wing2_L").GetComponent(T("FuelTank"));
-                    var nf = CopyComponent(donor, t.gameObject);
-                    SetF(nf, "fuelCapacity", kv.Value.fuel); totalFuel += kv.Value.fuel;
+                    BuildTank(t, ft ? ft : Find(tmplRoot, "wing2_L").GetComponent(T("FuelTank")), kv.Value.fuel);
+                    totalFuel += kv.Value.fuel;
                 }
+                if (ft) Object.DestroyImmediate(ft);
             }
             Note($"Physics: structure {totalMass:F0} kg, fuel {totalFuel:F0} kg, wing area {totalArea:F1} m2");
+
+            // Tanks feed through the part inboard of them: a part that comes off tears the line into the next tank in.
+            foreach (var kv in TankFeeds)
+            {
+                var a = Find(ourRoot, "tank_" + kv.Key)?.GetComponent(T("FuelTank"));
+                var b = Find(ourRoot, "tank_" + kv.Value)?.GetComponent(T("FuelTank"));
+                if (a && b) SetRefArray(a, "connectedTanks", new Object[] { b });
+                else Note($"  ! no tank pair {kv.Key} -> {kv.Value}");
+            }
+
+
+            foreach (var kv in Armour)
+            {
+                var t = Find(ourRoot, kv.Key); if (!t) { Note("  ! no part for armour " + kv.Key); continue; }
+                var up = t.GetComponent(T("UnitPart"));
+                var a = kv.Value;
+                SetArmor(up, a.pierceArmor, a.pierceTol, a.blastTol, a.fireTol);
+                SetF(up, "structuralThreshold", a.threshold);
+            }
+            Note($"Armour: {Armour.Count} parts");
+        }
+
+        // Damage resistance per part, from the real structure. The donor bomber (a 30 t aircraft) gives every part
+        // pierce armour 20, pierce tolerance 5 and blast tolerance 6. B-52 structure is two to five times heavier part for
+        // part; tolerances scale with skin and spar size (about the square root of the mass ratio), highest for the wing
+        // box and centre section, lowest for control surfaces. The structural threshold is the hit points at which a
+        // part's root has no strength left (B52Systems.Structure): the deep wing-box and fuselage frames keep carrying
+        // load far into the negative, a control surface comes off soon after it is shot through.
+        // The game applies pierce armour as a deduction and the tolerances as divisors (blast armour is not used).
+        static readonly Dictionary<string, (float pierceArmor, float pierceTol, float blastTol, float fireTol, float threshold)> Armour =
+            new Dictionary<string, (float, float, float, float, float)>
+            {
+                { "B52",        (25, 10, 12, 2, -100) },   // centre wing box, bomb bay, main gear: the keel of the aircraft
+                { "wingroot_L", (25, 9, 10, 2, -50) },    { "wingroot_R", (25, 9, 10, 2, -50) },
+                { "wing1_L",    (22, 8, 9, 1.5f, -40) },  { "wing1_R", (22, 8, 9, 1.5f, -40) },
+                { "wing2_L",    (20, 7, 8, 1.5f, -30) },  { "wing2_R", (20, 7, 8, 1.5f, -30) },
+                { "wingtip_L",  (20, 6, 7, 1, -25) },     { "wingtip_R", (20, 6, 7, 1, -25) },
+                { "fuselage_F", (20, 8, 10, 1.5f, -60) },
+                { "cockpit",    (20, 7, 8, 1.5f, -40) },
+                { "fuselage_R", (20, 8, 9, 1.5f, -60) },
+                { "tail",       (20, 6, 6, 1, -25) },
+                { "hstab_L",    (20, 6, 6, 1, -25) },     { "hstab_R", (20, 6, 6, 1, -25) },
+                { "rudder",     (15, 4, 4, 1, -25) },
+                { "elevator_L", (15, 4, 4, 1, -25) },     { "elevator_R", (15, 4, 4, 1, -25) },
+                { "flap1_L",    (15, 5, 5, 1, -25) },     { "flap1_R", (15, 5, 5, 1, -25) },
+                { "flap2_L",    (15, 5, 5, 1, -25) },     { "flap2_R", (15, 5, 5, 1, -25) },
+                { "spoilers_L", (15, 4, 4, 1, -25) },     { "spoilers_R", (15, 4, 4, 1, -25) },
+                { "pod1_L",     (20, 6, 8, 1, -50) },     { "pod1_R", (20, 6, 8, 1, -50) },   // strut and cowl; the engines
+                { "pod2_L",     (20, 6, 8, 1, -50) },     { "pod2_R", (20, 6, 8, 1, -50) },   // inside have their own
+            };
+
+        // Which tank each tank feeds into (and whose line tears when its part comes off).
+        static readonly Dictionary<string, string> TankFeeds = new Dictionary<string, string>
+        {
+            { "wingtip_L", "wing2_L" }, { "wing2_L", "wing1_L" }, { "wing1_L", "wingroot_L" }, { "wingroot_L", "B52" },
+            { "wingtip_R", "wing2_R" }, { "wing2_R", "wing1_R" }, { "wing1_R", "wingroot_R" }, { "wingroot_R", "B52" },
+            { "fuselage_F", "B52" }, { "fuselage_R", "B52" },
+        };
+
+        // A fuel tank of its own at the centroid of the fuel, so leaks, fires and fireballs start there and a tank fire
+        // burns what is around the tank. The game finds a part's tank on the part itself for its fire / rupture message;
+        // B52Systems.FuelTanks routes that message to the child tank, and passes crash impacts on to it.
+        static void BuildTank(Transform part, Component donor, float capacity)
+        {
+            var at = part.name == "B52" ? CentreWingTank() : part.name.StartsWith("wing") ? WingTankCentre(part) : MeshCentre(part);
+            var go = Child(part, "tank_" + part.name, at ?? part.position);
+            var ft = CopyComponent(donor, go.gameObject);
+            SetF(ft, "fuelCapacity", capacity);
+            SetRef(ft, "part", part.GetComponent(T("UnitPart")));
+            SetRefArray(ft, "connectedTanks", new Object[0]);
+            B52DonorAudit.Chose(ft, "connectedTanks");   // set below for every tank but the centre one, which feeds nothing further in
+            // Sizes from the tank, rates from the hole. A tank torn open empties in about a minute. Integral wing tanks
+            // (the skin is the tank wall) leak from the first serious hit; the body tanks are bladders inside the
+            // fuselage. With the part at its structural threshold, the holes leak 60% as fast as an open tear.
+            bool wing = part.name.StartsWith("wing");
+            float maxLeak = Mathf.Max(30f, capacity / 60f);
+            float leakAt = wing ? 75f : 55f;
+            float threshold = Armour.TryGetValue(part.name, out var a) ? a.threshold : -50f;
+            SetF(ft, "maxLeakRate", maxLeak);
+            SetF(ft, "leakThreshold", leakAt);
+            SetF(ft, "leakPerHP", 0.6f * maxLeak / (leakAt - threshold));
+            SetF(ft, "fireIntensity", 1.5f + 1.5f * Mathf.Clamp01(capacity / 17000f));
+            Note($"Tank {part.name}: {capacity:F0} kg at {ourRoot.InverseTransformPoint(go.position):F2}, leaks below {leakAt} hp, " +
+                 $"max {maxLeak:F0} kg/s");
+        }
+
+        static Vector3[] WorldVerts(Transform t)
+        {
+            var mf = t.GetComponent<MeshFilter>();
+            return mf && mf.sharedMesh ? mf.sharedMesh.vertices.Select(v => t.TransformPoint(v)).ToArray() : new Vector3[0];
+        }
+
+        static Vector3? MeshCentre(Transform t)
+        {
+            var v = WorldVerts(t);
+            if (v.Length == 0) return null;
+            var b = new Bounds(v[0], Vector3.zero);
+            foreach (var p in v) b.Encapsulate(p);
+            return b.center;
+        }
+
+        // Wing tanks fill the box between the spars, so the fuel sits where the chord (and depth) is biggest: strips
+        // along the span weighted by chord squared, at 35% chord and mid depth.
+        static Vector3? WingTankCentre(Transform t)
+        {
+            var v = WorldVerts(t);
+            if (v.Length == 0) return null;
+            float x0 = v.Min(p => p.x), x1 = v.Max(p => p.x);
+            const int N = 12;
+            Vector3 sum = Vector3.zero; float w = 0;
+            for (int i = 0; i < N; i++)
+            {
+                float a = x0 + (x1 - x0) * i / N, b = x0 + (x1 - x0) * (i + 1) / N;
+                var s = v.Where(p => p.x >= a && p.x <= b).ToArray();
+                if (s.Length < 4) continue;
+                float le = s.Max(p => p.z), te = s.Min(p => p.z), c = le - te;
+                var at = new Vector3((a + b) / 2, (s.Min(p => p.y) + s.Max(p => p.y)) / 2, le - 0.35f * c);
+                sum += at * c * c; w += c * c;
+            }
+            return w > 0 ? sum / w : MeshCentre(t);
+        }
+
+        // The centre wing tank is the wing box through the fuselage: on the centreline, in line with the wing roots' tanks.
+        static Vector3? CentreWingTank()
+        {
+            var l = WingTankCentre(Find(ourRoot, "wingroot_L")); var r = WingTankCentre(Find(ourRoot, "wingroot_R"));
+            if (!l.HasValue || !r.HasValue) return null;
+            var c = (l.Value + r.Value) / 2;
+            return new Vector3(ourRoot.position.x, c.y, c.z);
+        }
+
+        static void SetArmor(Object o, float pierceArmor, float pierceTol, float blastTol, float fireTol)
+        {
+            SetF(o, "armorProperties.pierceArmor", pierceArmor);
+            SetF(o, "armorProperties.pierceTolerance", pierceTol);
+            SetF(o, "armorProperties.blastTolerance", blastTol);
+            SetF(o, "armorProperties.fireTolerance", fireTol);
         }
 
         static void WireJoints()
@@ -1075,7 +1458,7 @@ namespace B52Tools
             float PartMass(Component ap)
             {
                 float m = SO(ap).FindProperty("mass").floatValue;
-                var ft = ap.GetComponent(T("FuelTank"));
+                var ft = Find(ap.transform, "tank_" + ap.name)?.GetComponent(T("FuelTank"));
                 if (ft) m += SO(ft).FindProperty("fuelCapacity").floatValue;
                 return m;
             }
@@ -1103,7 +1486,9 @@ namespace B52Tools
                     j.FindPropertyRelative("anchor").objectReferenceValue = null;
                     j.FindPropertyRelative("breakForce").floatValue = force;
                     j.FindPropertyRelative("breakTorque").floatValue = torque;
-                    j.FindPropertyRelative("solverIterations").intValue = 20;
+                    // Game 0.35: 20 or more makes a spring hinge (floppy wings); below 20 is a fixed joint. The plugin raises
+                    // the bodies' own iterations to 30 after the joints exist.
+                    j.FindPropertyRelative("solverIterations").intValue = 19;
                 });
                 Note($"Joint {t.name} -> {(parentPart ? parentPart.name : "-")}: carries {sub / 1000f:F1} t, F {force:E1} N, T {torque:E1} Nm");
             }
@@ -1160,6 +1545,17 @@ namespace B52Tools
         // B-52 is lit, damaged and fogged like stock aircraft. Canopy glass uses the game's glass material.
         // The interior keeps URP/Lit (screens need emission).
         static readonly Dictionary<Material, Material> MatCache = new Dictionary<Material, Material>();
+        // Liveries after the USAF one: asset name, texture (made by the build: tools/make_clean_livery.py, make_liveries.py),
+        // name in the game. One missing from Textures is left out.
+        // faction: offered only to that side (its Faction asset's name), or to every side when null
+        static readonly (string asset, string file, string name, string faction)[] ExtraLiveries =
+        {
+            ("B52_USAF_clean_livery", "B52_atlas_clean.png", "USAF Gunship Gray, clean", null),
+            ("B52_SEA_livery", "B52_livery_sea.png", "Southeast Asia camouflage, black belly", null),
+            ("B52_SIOP_livery", "B52_livery_siop.png", "Southeast Asia camouflage, white belly", null),
+            ("B52_Boscali_livery", "B52_livery_boscali.png", "Boscali blue-grey", "Boscali"),
+            ("B52_Primeva_livery", "B52_livery_primeva.png", "Primeva dark splinter", "Primeva"),
+        };
         const float CockpitFill = 0.25f;  // interior paint glow, x its colour: 0 left the frames black, 0.5 washed it flat (tests/ingame/b52_cockpit_fill.txt)
 
         static Texture2D SolidTex(string name, Color c, bool linear = false)
@@ -1191,7 +1587,9 @@ namespace B52Tools
             // The skin's own maps: baked contact shadows and a scorched damage texture (normals stay flat).
             var skinAO = AssetDatabase.LoadAssetAtPath<Texture2D>(ModDir + "/Textures/B52_atlas_ao.png");
             var skinDmg = AssetDatabase.LoadAssetAtPath<Texture2D>(ModDir + "/Textures/B52_atlas_dmg.png");
-            Note($"Skin maps: AO {(skinAO ? "yes" : "MISSING")}, damage {(skinDmg ? "yes" : "MISSING")}");
+            var skinDmgN = AssetDatabase.LoadAssetAtPath<Texture2D>(ModDir + "/Textures/B52_atlas_dmg_n.png");
+            var skinMS = AssetDatabase.LoadAssetAtPath<Texture2D>(ModDir + "/Textures/B52_atlas_ms.png");
+            Note($"Skin maps: AO {(skinAO ? "yes" : "MISSING")}, damage {(skinDmg ? "yes" : "MISSING")}, dents {(skinDmgN ? "yes" : "MISSING")}, metal/smoothness {(skinMS ? "yes" : "MISSING")}");
             int converted = 0;
             foreach (var r in ourRoot.GetComponentsInChildren<MeshRenderer>(true))
             {
@@ -1217,8 +1615,16 @@ namespace B52Tools
                         bool isSkin = src.name == "B52_Skin";
                         m.SetTexture("_Basecolor", tex); m.SetTexture("_Livery", tex);
                         m.SetTexture("_BasecolorDmg", isSkin && skinDmg ? skinDmg : tex);
-                        m.SetTexture("_Normal", flatNormal); m.SetTexture("_NormalDmg", flatNormal);
-                        m.SetTexture("_Metallic", black); m.SetTexture("_AO", isSkin && skinAO ? skinAO : white);
+                        m.SetTexture("_Normal", flatNormal); m.SetTexture("_NormalDmg", isSkin && skinDmgN ? skinDmgN : flatNormal);
+                        // The skin shader reads metalness from R and smoothness from A of _Metallic. A plain black map
+                        // (alpha 1) made the whole aircraft mirror-smooth. FastBomber1's map averages R 0.08, A 0.46:
+                        // painted skin gets about that, bare gear metal more, dark interiors and rubber less.
+                        Texture2D ms;
+                        if (src.name.Contains("Chrome")) ms = SolidTex("ms_chrome", new Color(0.9f, 0.9f, 0.9f, 0.7f), true);
+                        else if (src.name.Contains("GearMetal") || src.name.Contains("EngineMetal")) ms = SolidTex("ms_metal", new Color(0.6f, 0.6f, 0.6f, 0.45f), true);
+                        else if (isSkin) ms = skinMS ? skinMS : SolidTex("ms_paint", new Color(0.05f, 0.05f, 0.05f, 0.20f), true);   // tools/make_skin_detail.py: flat weathered paint
+                        else ms = SolidTex("ms_matte", new Color(0.02f, 0.02f, 0.02f, 0.16f), true);
+                        m.SetTexture("_Metallic", ms); m.SetTexture("_AO", isSkin && skinAO ? skinAO : white);
                         m.SetFloat("_HitPoints", 100f);
                         AssetDatabase.CreateAsset(m, Gen + "/" + m.name + ".mat");
                         converted++;
@@ -1252,6 +1658,30 @@ namespace B52Tools
                         if (src.GetTexture("_BaseMap")) m.SetTexture("_EmissionMap", src.GetTexture("_BaseMap"));
                         m.SetColor("_EmissionColor", src.GetColor("_BaseColor") * CockpitFill);
                         m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
+                    }
+                    if (src.name == "CP_Atlas" || src.name == "CP_Dials")
+                    {
+                        // The panel art (tools/make_cockpit_atlas.py) at full size: its lettering is a few pixels high.
+                        var atlasPath = ModDir + "/Textures/" + (src.name == "CP_Atlas" ? "cp_atlas.png" : "cp_dials.png");
+                        if (AssetImporter.GetAtPath(atlasPath) is TextureImporter ai && (ai.maxTextureSize < 4096 || ai.mipmapEnabled == false))
+                        { ai.maxTextureSize = 4096; ai.mipmapEnabled = true; ai.anisoLevel = 8; ai.SaveAndReimport(); }
+                        m.SetTexture("_BaseMap", AssetDatabase.LoadAssetAtPath<Texture2D>(atlasPath));
+                        m.SetTexture("_EmissionMap", AssetDatabase.LoadAssetAtPath<Texture2D>(atlasPath));
+                        if (src.name == "CP_Atlas")
+                        {
+                            // its relief: raised sub-panels, sunken gaps, fasteners, nuts and knob skirts
+                            var nPath = ModDir + "/Textures/cp_atlas_n.png";
+                            if (AssetImporter.GetAtPath(nPath) is TextureImporter ni && (ni.textureType != TextureImporterType.NormalMap || ni.maxTextureSize < 4096))
+                            { ni.textureType = TextureImporterType.NormalMap; ni.maxTextureSize = 4096; ni.SaveAndReimport(); }
+                            var nTex = AssetDatabase.LoadAssetAtPath<Texture2D>(nPath);
+                            if (nTex) { m.SetTexture("_BumpMap", nTex); m.SetFloat("_BumpScale", 1f); m.EnableKeyword("_NORMALMAP"); }
+                        }
+                    }
+                    if (src.name == "CP_Flat")                                   // metal and smoothness per colour, from its palette
+                    {
+                        m.SetTexture("_MetallicGlossMap", AssetDatabase.LoadAssetAtPath<Texture2D>(ModDir + "/Textures/cp_palette_ms.png"));
+                        m.EnableKeyword("_METALLICSPECGLOSSMAP");
+                        m.SetFloat("_Metallic", 1f); m.SetFloat("_Smoothness", 1f); m.SetFloat("_SmoothnessTextureChannel", 0f);
                     }
                     AssetDatabase.CreateAsset(m, Gen + "/" + m.name + ".mat");
                     MatCache[src] = m; mats[i] = m;
@@ -1350,6 +1780,25 @@ namespace B52Tools
 
         static List<ScriptableObject> BayMounts, PylonMounts;
 
+        // The B-52H's M61A1 barrels (tools/blender_tailgun.py split them out of the tail cone): off the aircraft, kept for
+        // the optional tail turret mount (B52Weapons.MakeTailTurret), so the B-52J flies without a gun unless it's loaded.
+        static Mesh tailGunMesh; static Vector3 tailGunPos; static Quaternion tailGunRot; static Vector3 tailGunScale;
+        static int hardpointSetCount = 2;
+
+        static void TakeTailGun()
+        {
+            tailGunMesh = null;
+            var t = Find(ourRoot, "tailgun");
+            var mf = t ? t.GetComponent<MeshFilter>() : null;
+            if (!mf || !mf.sharedMesh) { Note("  ! tailgun not in the FBX (run tools/blender_tailgun.py): no tail turret station"); return; }
+            tailGunMesh = mf.sharedMesh;
+            tailGunPos = ourRoot.InverseTransformPoint(t.position);
+            tailGunRot = Quaternion.Inverse(ourRoot.rotation) * t.rotation;
+            tailGunScale = t.lossyScale;
+            Object.DestroyImmediate(t.gameObject);
+            Note($"Tail gun: barrels taken off the hull for the tail turret mount, pivot {tailGunPos:F3}");
+        }
+
         static ScriptableObject Mount(string code, bool bay) =>
             (bay ? BayMounts : PylonMounts).FirstOrDefault(m => m && m.name.StartsWith("B52_" + code + "_"));
 
@@ -1364,7 +1813,6 @@ namespace B52Tools
                         .Select(t => (Object)t.GetComponent(T("BayDoor"))).ToList();
 
             // HSAB pylons between the fuselage and the inboard engine pods, one per wing.
-            var pylonMat = Find(ourRoot, "pod1_L").GetComponent<Renderer>()?.sharedMaterial;
             var pylons = new List<(Transform mount, Renderer r, Object part)>();
             foreach (var sd in new[] { "L", "R" })
             {
@@ -1381,26 +1829,28 @@ namespace B52Tools
                     mountPos = new Vector3(pb.center.x, pb.min.y - 0.05f, pb.center.z);
                 }
                 else
-                {
-                    Note("  ! hsabPylon_" + sd + " not in the FBX (run tools/blender_pylons.py): using a box");
-                    var py = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                    py.name = "hsabPylon_" + sd;
-                    Object.DestroyImmediate(py.GetComponent<Collider>());
-                    py.transform.SetParent(wr, false);
-                    py.transform.position = new Vector3(x, wb.min.y - 0.35f, wb.center.z - 0.8f);
-                    py.transform.rotation = ourRoot.rotation;
-                    py.transform.localScale = new Vector3(0.32f, 0.9f, 5.2f);
-                    pr = py.GetComponent<Renderer>(); if (pylonMat) pr.sharedMaterial = pylonMat;
-                    mountPos = new Vector3(x, wb.min.y - 0.85f, wb.center.z - 0.8f);
-                }
+                    // A missing pylon means tools/blender_pylons.py didn't run or failed: stop rather than ship the grey
+                    // boxes that used to stand in for it.
+                    throw new Exception("hsabPylon_" + sd + " is not in B52.fbx: run tools/blender_pylons.py (bash tools/build_all.sh)");
                 pr.enabled = false;                                    // shown by the game while a pylon weapon is loaded
                 var mt = Child(wr, "pylonMount_" + sd, mountPos);
                 pylons.Add((mt, pr, wr.GetComponent(T("UnitPart"))));
             }
 
+            // Tail turret (optional, B-52H): the mount faces aft from the barrels' pivot, on the rear fuselage.
+            ScriptableObject tailMount = null; Transform tailPoint = null;
+            if (tailGunMesh)
+            {
+                var hpRot = ourRoot.rotation * Quaternion.Euler(0f, 180f, 0f);
+                tailPoint = Child(Find(ourRoot, "fuselage_R"), "tailTurretMount", ourRoot.TransformPoint(tailGunPos), hpRot);
+                tailMount = B52Weapons.MakeTailTurret(tailGunMesh, Quaternion.Inverse(hpRot) * (ourRoot.rotation * tailGunRot), tailGunScale, Note);
+            }
+            hardpointSetCount = tailMount ? 3 : 2;
+
+            B52DonorAudit.Chose(wm, "hardpointSets");      // every station written here: the bay, the two wing pylons and the tail turret
             Set(wm, "hardpointSets", p =>
             {
-                p.arraySize = 2;
+                p.arraySize = hardpointSetCount;
                 void Fill(SerializedProperty set, string name, List<ScriptableObject> options)
                 {
                     set.FindPropertyRelative("name").stringValue = name;
@@ -1410,7 +1860,8 @@ namespace B52Tools
                     var wo = set.FindPropertyRelative("weaponOptions");
                     wo.arraySize = options.Count;
                     for (int i = 0; i < options.Count; i++) wo.GetArrayElementAtIndex(i).objectReferenceValue = options[i];
-                    set.FindPropertyRelative("weaponMount").objectReferenceValue = null;
+                    var wm = set.FindPropertyRelative("weaponMount");   // a runtime-only field since game 0.35 (mount)
+                    if (wm != null) wm.objectReferenceValue = null;
                 }
                 void Point(SerializedProperty hp, Transform t, Object part, IList<Object> bayDoors, Renderer pylon)
                 {
@@ -1442,8 +1893,14 @@ namespace B52Tools
                 Fill(s1, "Wing Pylons (HSAB)", PylonMounts);
                 var h1 = s1.FindPropertyRelative("hardpoints"); h1.arraySize = 2;
                 for (int i = 0; i < 2; i++) Point(h1.GetArrayElementAtIndex(i), pylons[i].mount, pylons[i].part, new Object[0], pylons[i].r);
+
+                if (!tailMount) return;
+                var s2 = p.GetArrayElementAtIndex(2);
+                Fill(s2, "Tail Turret (B-52H)", new List<ScriptableObject> { tailMount });
+                var h2 = s2.FindPropertyRelative("hardpoints"); h2.arraySize = 1;
+                Point(h2.GetArrayElementAtIndex(0), tailPoint, Find(ourRoot, "fuselage_R").GetComponent(T("UnitPart")), new Object[0], null);
             });
-            Note($"Hardpoints: bay {BayMounts.Count} options (doors {doors.Count}), pylons {PylonMounts.Count} options");
+            Note($"Hardpoints: bay {BayMounts.Count} options (doors {doors.Count}), pylons {PylonMounts.Count} options, tail turret {(tailMount ? "yes" : "NO")}");
         }
 
         static void DropNulls(Object comp, string prop)
@@ -1495,7 +1952,7 @@ namespace B52Tools
                         // Adding the ParticleSystem also added a blank renderer, with no material: the tyre dust drew
                         // as pink squares. Copy the donor's renderer onto it.
                         var srcR = go.GetComponent<ParticleSystemRenderer>(); var dstR = holder.GetComponent<ParticleSystemRenderer>();
-                        if (srcR && dstR) EditorUtility.CopySerialized(srcR, dstR);
+                        if (srcR && dstR) { EditorUtility.CopySerialized(srcR, dstR); B52DonorAudit.Copied(srcR, dstR); }
                         else if (srcR) CopyComponent(srcR, holder);
                     }
                 }
@@ -1504,6 +1961,7 @@ namespace B52Tools
                     if (!clones.TryGetValue(go, out var copy))
                     {
                         copy = Object.Instantiate(go, newParent); copy.name = go.name; copy.transform.localPosition = Vector3.zero;
+                        B52DonorAudit.Cloned(go, copy);
                         clones[go] = copy;
                     }
                     rep = copy;
@@ -1522,8 +1980,45 @@ namespace B52Tools
             var wm = Find(ourRoot, "cockpit").GetComponent(T("WeaponManager"));
             Set(wm, "skinnables", p => p.arraySize = 0);
             Set(wm, "colorables", p => p.arraySize = 0);
-            var lod = ourRoot.GetComponent<LODGroup>();
-            if (lod) Object.DestroyImmediate(lod);
+            // the donor's LOD group: on the root to game 0.34, on the cockpit part since 0.35. Remember where, for BuildLods.
+            lodHost = null;
+            foreach (var l in ourRoot.GetComponentsInChildren<LODGroup>(true))
+            {
+                if (!lodHost) lodHost = l.gameObject;
+                Object.DestroyImmediate(l);
+            }
+        }
+        static GameObject lodHost;
+
+        // Unity 6 renamed PhysicMaterial to PhysicsMaterial, and the game 0.35 export keeps the files under that folder name.
+#if UNITY_6000_0_OR_NEWER
+        internal static PhysicsMaterial MetalMaterial() =>
+            AssetDatabase.LoadAssetAtPath<PhysicsMaterial>(DoNotShip + "/PhysicsMaterial/Metal_PLACEHOLDER.physicMaterial");
+#else
+        internal static PhysicMaterial MetalMaterial() =>
+            AssetDatabase.LoadAssetAtPath<PhysicMaterial>(DoNotShip + "/PhysicMaterial/Metal_PLACEHOLDER.physicMaterial");
+#endif
+
+        /// <summary>Two levels, like the stock aircraft: everything up close, and once the B-52 is under 5 % of the
+        /// screen height (about 1.2 km away) only the decimated <part>_LoD copies (tools/blender_lods.py), which leave
+        /// out the gear, wheels and cockpit. Particle effects stay outside the group.</summary>
+        static void BuildLods()
+        {
+            var all = ourRoot.GetComponentsInChildren<Renderer>(true).Where(r => !(r is ParticleSystemRenderer)).ToList();
+            var low = all.Where(r => r.name.EndsWith("_LoD")).ToArray();
+            if (low.Length == 0) { Note("  ! no _LoD meshes (run tools/blender_lods.py): no LOD group"); return; }
+            var high = all.Where(r => !r.name.EndsWith("_LoD")).ToArray();
+            // the nozzle liners (tools/blender_fans.py) are a few hundred triangles: keep them far away too, or the
+            // distant engines show the sky through them
+            low = low.Concat(high.Where(r => r.name.StartsWith("nozzle_"))).ToArray();
+            var host = lodHost ? lodHost : ourRoot.gameObject;          // where the donor had it (cockpit part since game 0.35)
+            var lod = host.GetComponent<LODGroup>();                    // not ??: a missing component isn't C# null
+            if (!lod) lod = host.AddComponent<LODGroup>();
+            lod.SetLODs(new[] { new LOD(0.05f, high), new LOD(0f, low) });
+            lod.RecalculateBounds();
+            int Tris(IEnumerable<Renderer> rs) => rs.Select(r => r.GetComponent<MeshFilter>()).Where(f => f && f.sharedMesh)
+                                                    .Sum(f => (int)f.sharedMesh.triangles.LongLength / 3);
+            Note($"LODs: {high.Length} renderers ({Tris(high)} triangles) up close, {low.Length} ({Tris(low)}) from 5 % of the screen");
         }
 
         /// <summary>The exterior is one atlas (tools/blender_atlas.py), so every part can take the livery and show damage.
@@ -1599,6 +2094,17 @@ namespace B52Tools
         // tools/build_all.sh sets B52_BUILD_DIR to the repo's build/ folder; otherwise build/ inside the Unity project.
         static string BuildDir => System.Environment.GetEnvironmentVariable("B52_BUILD_DIR") ?? System.IO.Path.GetFullPath("build");
 
+        /// <summary>Unity 6 (game 0.35 on): the prefab and the mod in one run. Unity 6 starts without the game's code, so
+        /// GameCodeJob (the project's Assets/Editor/Setup35) puts it back, reloads, and then calls this
+        /// (NO_JOB=B52Tools.B52Builder.BuildAllAndExit); there is no -quit, so this ends the editor itself.</summary>
+        public static void BuildAllAndExit()
+        {
+            int code = 0;
+            try { Build(); BuildMod(); }
+            catch (Exception e) { Debug.LogException(e); code = 1; }
+            EditorApplication.Exit(code);
+        }
+
         public static void BuildMod()
         {
             System.IO.Directory.CreateDirectory(BuildDir);
@@ -1617,25 +2123,39 @@ namespace B52Tools
             var ps = SO(par);
             ps.FindProperty("aircraftName").stringValue = "B52J";
             var af = ps.FindProperty("airfoils");
+            af.arraySize = 2;                 // 0: the wing; 1: the flapped wing (flap panels; the inner wing while flaps are down)
             for (int i = 0; i < af.arraySize; i++)
             {
                 var a = af.GetArrayElementAtIndex(i);
-                a.FindPropertyRelative("name").stringValue = "B52_wing";
-                a.FindPropertyRelative("liftCoef").animationCurveValue = B52Lift();
+                a.FindPropertyRelative("name").stringValue = i == 0 ? "B52_wing" : "B52_flapped";
+                a.FindPropertyRelative("liftCoef").animationCurveValue = i == 0 ? B52Lift() : B52FlappedLift();
                 a.FindPropertyRelative("dragCoef").animationCurveValue = B52Drag();
             }
             ps.FindProperty("rankRequired").intValue = 4;
-            // LoadoutSelector.LoadDefaults reads loadouts[1]; with no hardpoints yet both are empty.
-            var lo = ps.FindProperty("loadouts");
-            lo.arraySize = 2;
+            // Game 0.34: loadouts[0] empty, loadouts[1] the default (LoadoutSelector.LoadDefaults), each a weapons[] of mounts.
+            // Game 0.35: one DefaultPlayerLoadout, and each loadout's slots are _mounts[] holding a WeaponMount. Write whichever
+            // the project's game code has.
+            SerializedProperty Weapons(SerializedProperty loadout) => loadout.FindPropertyRelative("_mounts") ?? loadout.FindPropertyRelative("weapons");
             void SetWeapons(SerializedProperty weapons, ScriptableObject bayM, ScriptableObject pylonM)
             {
-                weapons.arraySize = 2;
-                weapons.GetArrayElementAtIndex(0).objectReferenceValue = bayM;
-                weapons.GetArrayElementAtIndex(1).objectReferenceValue = pylonM;
+                weapons.arraySize = hardpointSetCount;     // one entry per station: the game resets a loadout whose count differs
+                SerializedProperty Slot(int i)
+                {
+                    var e = weapons.GetArrayElementAtIndex(i);
+                    return e.propertyType == SerializedPropertyType.ObjectReference ? e : e.FindPropertyRelative("WeaponMount");
+                }
+                Slot(0).objectReferenceValue = bayM;
+                Slot(1).objectReferenceValue = pylonM;
+                for (int i = 2; i < hardpointSetCount; i++) Slot(i).objectReferenceValue = null;   // the tail turret: off (a B-52J)
             }
-            SetWeapons(lo.GetArrayElementAtIndex(0).FindPropertyRelative("weapons"), null, null);
-            SetWeapons(lo.GetArrayElementAtIndex(1).FindPropertyRelative("weapons"), Mount("MK82", true), Mount("MK82", false));
+            var lo = ps.FindProperty("loadouts");
+            if (lo != null)
+            {
+                lo.arraySize = 2;
+                SetWeapons(Weapons(lo.GetArrayElementAtIndex(0)), null, null);
+                SetWeapons(Weapons(lo.GetArrayElementAtIndex(1)), Mount("MK82", true), Mount("MK82", false));
+            }
+            else SetWeapons(Weapons(ps.FindProperty("DefaultPlayerLoadout")), Mount("MK82", true), Mount("MK82", false));
             var presets = new (string name, string bay, string pylon, float fuel)[]
             {
                 ("Mk 82 x51", "MK82", "MK82", 0.7f),
@@ -1659,21 +2179,29 @@ namespace B52Tools
                 e.FindPropertyRelative("disabled").boolValue = false;
                 e.FindPropertyRelative("Name").stringValue = presets[i].name;
                 e.FindPropertyRelative("FuelRatio").floatValue = presets[i].fuel;
-                SetWeapons(e.FindPropertyRelative("loadout.weapons"), Mount(presets[i].bay, true),
+                SetWeapons(Weapons(e.FindPropertyRelative("loadout")), Mount(presets[i].bay, true),
                            presets[i].pylon == null ? null : Mount(presets[i].pylon, false));
             }
             ps.FindProperty("DefaultFuelLevel").floatValue = 0.6f;
+            var status = BuildStatusDisplay();                    // the B-52's own damage display (B52Spec.StatusDisplay)
+            if (status) ps.FindProperty("StatusDisplay").objectReferenceValue = status;
             ps.FindProperty("HUDExtras").objectReferenceValue = AssetDatabase.LoadAssetAtPath<GameObject>(DoNotShip + "/GameObject/SFB_HUDExtras_PLACEHOLDER.prefab");
-            // One USAF livery, offered to every faction the template had.
-            var livPath = Gen + "/B52_USAF_livery.asset";
-            AssetDatabase.DeleteAsset(livPath);
-            var liv = ScriptableObject.CreateInstance(T("LiveryData")); liv.name = "B52_USAF_livery";
-            var ls = SO(liv);
-            ls.FindProperty("Texture").objectReferenceValue = AssetDatabase.LoadAssetAtPath<Texture2D>(ModDir + "/Textures/B52_atlas.png");
-            ls.FindProperty("Glossiness").floatValue = 0.35f;
-            ls.ApplyModifiedPropertiesWithoutUndo();
-            AssetDatabase.CreateAsset(liv, livPath);
-            var livGuid = AssetDatabase.AssetPathToGUID(livPath);
+            // The USAF livery and the extra ones (ExtraLiveries), offered to every faction the template had.
+            string Livery(string name, string texture)
+            {
+                var path = Gen + "/" + name + ".asset";
+                AssetDatabase.DeleteAsset(path);
+                var liv = ScriptableObject.CreateInstance(T("LiveryData")); liv.name = name;
+                var ls = SO(liv);
+                ls.FindProperty("Texture").objectReferenceValue = AssetDatabase.LoadAssetAtPath<Texture2D>(ModDir + "/Textures/" + texture);
+                ls.FindProperty("Glossiness").floatValue = 0f;   // the game's own skins use 0; 0.35 added gloss on top of the smoothness map, too shiny
+                ls.ApplyModifiedPropertiesWithoutUndo();
+                AssetDatabase.CreateAsset(liv, path);
+                return AssetDatabase.AssetPathToGUID(path);
+            }
+            var livGuid = Livery("B52_USAF_livery", "B52_atlas.png");
+            var extra = ExtraLiveries.Where(l => AssetDatabase.LoadAssetAtPath<Texture2D>(ModDir + "/Textures/" + l.file))
+                                     .Select(l => (guid: Livery(l.asset, l.file), l.name, l.faction)).ToList();
             var lv = ps.FindProperty("liveries");
             var seen = new HashSet<Object>();
             for (int i = lv.arraySize - 1; i >= 0; i--)
@@ -1685,18 +2213,32 @@ namespace B52Tools
                 e.FindPropertyRelative("name").stringValue = "USAF Gunship Gray";
                 e.FindPropertyRelative("assetReference.m_AssetGUID").stringValue = livGuid;
                 e.FindPropertyRelative("assetReference.m_SubObjectName").stringValue = "";
+                for (int k = extra.Count - 1; k >= 0; k--)          // copies right after it, same faction, in list order
+                {
+                    if (extra[k].faction != null && (!f || f.name != extra[k].faction)) continue;   // another side's
+                    lv.InsertArrayElementAtIndex(i);
+                    var c = lv.GetArrayElementAtIndex(i + 1);
+                    c.FindPropertyRelative("name").stringValue = extra[k].name;
+                    c.FindPropertyRelative("assetReference.m_AssetGUID").stringValue = extra[k].guid;
+                }
             }
-            Note($"Liveries: {lv.arraySize} -> {livGuid}");
+            Note($"Liveries: {lv.arraySize} -> {livGuid}, plus {string.Join(", ", extra.Select(e => e.name))}");
             ps.FindProperty("aircraftGLimit").floatValue = 2.5f;
             ps.FindProperty("maxSpeed").floatValue = 290f;
             ps.FindProperty("takeoffSpeed").floatValue = 90f;
-            ps.FindProperty("takeoffDistance").floatValue = 2900f;
+            // The shortest runway the B-52 uses. The game's AI lands only on a runway longer than this, and with none
+            // in reach it bails out: at 2900 m no runway on Heartland (its longest is 2416 m) would do, and every AI
+            // B-52 ejected after takeoff. The B-52 normally flies from 8000 ft (2440 m) runways; at landing weight
+            // with its chute it stops in well under 2 km (tests/ingame/b52_flight.txt, rollout).
+            ps.FindProperty("takeoffDistance").floatValue = 2200f;
             ps.FindProperty("approachSpeed").floatValue = 82f;
             ps.FindProperty("landingSpeed").floatValue = 72f;
             ps.FindProperty("shortLandingSpeed").floatValue = 68f;
             ps.FindProperty("cruiseThrottle").floatValue = 0.82f;
-            ps.FindProperty("turningRadius").floatValue = 3500f;
-            ps.FindProperty("cornerSpeed").floatValue = 180f;
+            // 3000 m: the AI B-52 banks at most 30 deg in the pattern (B52Systems AimFlightPath), and at the pattern's
+            // 125 m/s that turns on about 2.8 km. The AI's final starts 3 radii out, so the approach begins 9 km out.
+            ps.FindProperty("turningRadius").floatValue = 3000f;
+            ps.FindProperty("cornerSpeed").floatValue = 125f;            // see B52Spec.Definition
             ps.FindProperty("groundTurningRadius").floatValue = 45f;
             ps.ApplyModifiedPropertiesWithoutUndo();
 
@@ -1717,6 +2259,21 @@ namespace B52Tools
             ds.FindProperty("manpower").intValue = 5;
             ds.FindProperty("radarSize").floatValue = 0.1f;          // the B-52's RCS is famously large
             ds.FindProperty("unitPrefab").objectReferenceValue = prefab;
+            // The aircraft menu and the map show mapIcon: the B-52's own top-down silhouette (tools/blender_icon.py),
+            // not the donor's Alkyon. The HUD's friendly/hostile markers stay the game's generic aircraft icon.
+            var iconPath = ModDir + "/Textures/B52_icon.png";
+            if (AssetImporter.GetAtPath(iconPath) is TextureImporter iti)
+            {
+                if (iti.textureType != TextureImporterType.Sprite || !iti.alphaIsTransparency)
+                {
+                    iti.textureType = TextureImporterType.Sprite; iti.spriteImportMode = SpriteImportMode.Single;
+                    iti.alphaIsTransparency = true; iti.mipmapEnabled = true; iti.SaveAndReimport();
+                }
+                var icon = AssetDatabase.LoadAssetAtPath<Sprite>(iconPath);
+                if (icon) ds.FindProperty("mapIcon").objectReferenceValue = icon;
+                Note(icon ? "Icon: B52_icon.png" : "  ! B52_icon.png has no sprite: the donor's icon stays");
+            }
+            else Note("  ! no Textures/B52_icon.png (run tools/blender_icon.py): the donor's icon stays");
             ds.FindProperty("spawnOffset").vector3Value = new Vector3(0, 3.9f, 0);
             ds.FindProperty("aircraftParameters").objectReferenceValue = par;
             ds.FindProperty("aircraftInfo.emptyWeight").floatValue = 83250f;
@@ -1727,8 +2284,11 @@ namespace B52Tools
             ds.FindProperty("restRotation").vector3Value = Vector3.zero;
             ds.ApplyModifiedPropertiesWithoutUndo();
 
+            SpecDefinition(def, par);
             AssetDatabase.CreateAsset(par, Gen + "/B52J_Parameters.asset");
             AssetDatabase.CreateAsset(def, Gen + "/B52J.asset");
+            B52DonorAudit.CopiedAsset("Aircraft parameters", par, parSrc);
+            B52DonorAudit.CopiedAsset("Aircraft definition", def, defSrc);
             // The prefab's Unit.definition points at our definition.
             var root = PrefabUtility.LoadPrefabContents(AssetDatabase.GetAssetPath(prefab));
             SetRef(root.GetComponent(T("Aircraft")), "definition", def);

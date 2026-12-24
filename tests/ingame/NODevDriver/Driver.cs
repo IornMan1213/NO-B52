@@ -45,6 +45,19 @@ namespace NODevDriverB52
         }
     }
 
+    // Logs who starts an ejection (the AI decides for itself, in several of the game's pilot states): a postfix only,
+    // it changes nothing.
+    [HarmonyLib.HarmonyPatch(typeof(Aircraft), nameof(Aircraft.StartEjectionSequence))]
+    static class EjectionWatch
+    {
+        static void Postfix(Aircraft __instance)
+        {
+            var st = new System.Diagnostics.StackTrace(1, false);
+            var frames = string.Join(" <- ", System.Linq.Enumerable.Take(System.Linq.Enumerable.Select(st.GetFrames() ?? new System.Diagnostics.StackFrame[0], f => f.GetMethod() is System.Reflection.MethodBase m ? m.DeclaringType?.Name + "." + m.Name : "?"), 6));
+            BepInEx.Logging.Logger.CreateLogSource("NO Dev Driver B-52 eject").LogInfo($"ejection started on {__instance.name} (player {(__instance.Player != null)}), {__instance.speed:F0} m/s, radar alt {__instance.radarAlt:F0} m: {frames}");
+        }
+    }
+
     [BepInPlugin("iornman.nodevdriver.b52", "NO Dev Driver B-52", "0.0.1")]
     public class Driver : BaseUnityPlugin
     {
@@ -54,7 +67,7 @@ namespace NODevDriverB52
 
         void Awake()
         {
-            new HarmonyLib.Harmony("nodev.driver.b52").PatchAll(typeof(StickHold));
+            new HarmonyLib.Harmony("nodev.driver.b52").PatchAll(typeof(StickHold)); new HarmonyLib.Harmony("nodev.driver.b52.eject").PatchAll(typeof(EjectionWatch));
             var go = new GameObject("NODevDriverB52"); DontDestroyOnLoad(go); go.hideFlags = HideFlags.HideAndDontSave;
             go.AddComponent<Runner>().owner = this;
         }
@@ -143,6 +156,21 @@ namespace NODevDriverB52
             Logger.LogInfo($"> {cmd}");
             switch (verb)
             {
+                case "acs":   // acs [airbase name part]: every aircraft in the scene, and whether each hangar of that airbase spawns a B-52J
+                {
+                    var hudAc = SceneSingleton<CombatHUD>.i != null ? SceneSingleton<CombatHUD>.i.aircraft : null;
+                    foreach (var a2 in FindObjectsOfType<Aircraft>())
+                        Logger.LogInfo($"  aircraft {a2.name} ({(a2.definition != null ? a2.definition.jsonKey : "-")}) at {a2.transform.position:F0}, active {a2.gameObject.activeInHierarchy}{(a2 == hudAc ? ", the player's" : "")}");
+                    var b52def = Resources.FindObjectsOfTypeAll<AircraftDefinition>().FirstOrDefault(d => d.jsonKey == "B52J");
+                    foreach (var h in FindObjectsOfType<Hangar>())
+                    {
+                        var abName = h.parentAirbase != null ? h.parentAirbase.name : "-";
+                        if (arg.Length > 0 && !abName.ToLowerInvariant().Contains(arg.ToLowerInvariant())) continue;
+                        var avail = h.GetAvailableAircraft();
+                        Logger.LogInfo($"  hangar {(h.attachedUnit != null && h.attachedUnit.definition != null ? h.attachedUnit.definition.jsonKey : h.name)} at {abName}: B52J spawnable {(b52def != null && h.CanSpawnAircraft(b52def))}, offers {avail.Count()}: {string.Join(" ", avail.Select(d => d.jsonKey))}");
+                    }
+                    break;
+                }
                 case "buttons":
                     foreach (var b in FindObjectsOfType<Button>().Where(b => b.isActiveAndEnabled && b.interactable))
                     {
@@ -156,6 +184,15 @@ namespace NODevDriverB52
                     if (hit == null) { Logger.LogWarning($"  no button '{arg}'"); break; }
                     Logger.LogInfo($"  clicking '{Label(hit)}' ({hit.name})");
                     hit.onClick.Invoke();
+                    break;
+                case "joinside":   // joinside left|right: the faction join button on that side, whatever its label
+                    // (DarkSkies FactionGate can rename the factions on the join screen, say Boscali to Poland)
+                    var sides = FindObjectsOfType<Button>().Where(b => b.isActiveAndEnabled && b.interactable && b.name == "Join Header")
+                        .OrderBy(b => b.transform.position.x).ToList();
+                    if (sides.Count == 0) { Logger.LogWarning("  no faction join buttons"); break; }
+                    var side = arg.Trim() == "right" ? sides[sides.Count - 1] : sides[0];
+                    Logger.LogInfo($"  joining '{Label(side)}' ({arg.Trim()})");
+                    side.onClick.Invoke();
                     break;
                 case "clickat":
                     var xy = arg.Split(' ');
@@ -318,7 +355,8 @@ namespace NODevDriverB52
                     var go3 = new GameObject("devcam"); var cam = go3.AddComponent<Camera>();
                     cam.transform.position = t.position + frame.TransformDirection(new Vector3(F(1), F(2), F(3)));
                     cam.transform.LookAt(t.position, frame.up);
-                    cam.fieldOfView = Mathf.Abs(F(4)); cam.nearClipPlane = 0.05f; cam.farClipPlane = 500f;
+                    cam.fieldOfView = Mathf.Abs(F(4)); cam.nearClipPlane = 0.05f;
+                    cam.farClipPlane = Mathf.Max(500f, 2f * new Vector3(F(1), F(2), F(3)).magnitude);   // far shots (1 km+) must still reach the target
                     if (F(4) < 0f) { cam.orthographic = true; cam.orthographicSize = -F(4); cam.farClipPlane = 1.2f * new Vector3(F(1), F(2), F(3)).magnitude; }   // negative fov: orthographic, half-height in m, sees only to just past the target
                     var main = Camera.main; if (main != null) cam.cullingMask = main.cullingMask;
                     var rt = new RenderTexture(1600, 1000, 24); cam.targetTexture = rt; cam.Render();
@@ -394,6 +432,62 @@ namespace NODevDriverB52
                     StartCoroutine(GearLog(4f));
                     break;
                 }
+                case "expectlocked":   // expectlocked <control surface part> true|false: whether that ControlSurface of the player's jet is locked (no hydraulic power)
+                {
+                    var hud = SceneSingleton<CombatHUD>.i; var ac = hud != null ? hud.aircraft : null;
+                    if (ac == null) { Logger.LogWarning("  no aircraft"); break; }
+                    var a = arg.Split(' ');
+                    var cs = ac.GetComponentsInChildren<ControlSurface>(true).FirstOrDefault(x => x.name == a[0]);
+                    if (cs == null) { Test(false, $"no control surface {a[0]}"); break; }
+                    bool locked = (bool)typeof(ControlSurface).GetField("locked", Priv).GetValue(cs);
+                    Test(locked == (a[1] == "true"), $"{a[0]} locked {locked}, expected {a[1]}");
+                    break;
+                }
+                case "expectobj":   // expectobj <name>: an object of that name exists in the scene (active)
+                {
+                    var t = Resources.FindObjectsOfTypeAll<Transform>().FirstOrDefault(x => x.gameObject.scene.IsValid() && x.gameObject.activeInHierarchy && x.name == arg);
+                    Test(t != null, $"object {arg}: {(t != null ? "on " + (t.parent ? t.parent.name : "-") : "not found")}");
+                    break;
+                }
+                case "expecthidden":   // expecthidden <name>: an object of that name exists in the scene, shown or not
+                {
+                    var t = Resources.FindObjectsOfTypeAll<Transform>().FirstOrDefault(x => x.gameObject.scene.IsValid() && x.name == arg);
+                    Test(t != null, $"object {arg} (shown or hidden): {(t != null ? "under " + (t.parent ? t.parent.name : "-") + (t.gameObject.activeInHierarchy ? ", shown" : ", hidden") : "not found")}");
+                    break;
+                }
+                case "clearance":   // clearance [n]: the n (default 6) lowest colliders of the player's jet and how far each is above the ground under it
+                {
+                    var hud = SceneSingleton<CombatHUD>.i; var ac = hud != null ? hud.aircraft : null;
+                    if (ac == null) { Logger.LogWarning("  no aircraft"); break; }
+                    int count = arg.Length > 0 ? int.Parse(arg) : 6;
+                    foreach (var col in ac.GetComponentsInChildren<Collider>().Where(x => x.enabled && !x.isTrigger).OrderBy(x => x.bounds.min.y).Take(count))
+                    {
+                        var p = col.bounds.center; p.y = col.bounds.min.y;
+                        string gap = "no ground";
+                        foreach (var h in Physics.RaycastAll(p + Vector3.up * 20f, Vector3.down, 60f, ~0, QueryTriggerInteraction.Ignore).OrderBy(h => h.distance))
+                            if (h.collider.GetComponentInParent<Aircraft>() != ac) { gap = $"{col.bounds.min.y - h.point.y:F2} m"; break; }
+                        Logger.LogInfo($"  {col.name} ({col.GetType().Name}{(col is MeshCollider mc ? (mc.convex ? ", convex" : "") + ", " + (mc.sharedMesh ? mc.sharedMesh.name : "-") : "")}): lowest point {gap} above the ground");
+                    }
+                    break;
+                }
+                case "bellyhold":   // bellyhold <clearance m>: freeze the player's (held) jet level with its lowest collider that far above the ground below it
+                {
+                    var hud = SceneSingleton<CombatHUD>.i; var ac = hud != null ? hud.aircraft : null;
+                    if (ac == null) { Logger.LogWarning("  no aircraft"); break; }
+                    float c = float.Parse(arg, System.Globalization.CultureInfo.InvariantCulture);
+                    var cols = ac.GetComponentsInChildren<Collider>().Where(x => x.enabled && !x.isTrigger && x.GetComponentInParent<UnitPart>() != null).ToList();
+                    float low = cols.Min(x => x.bounds.min.y);
+                    float ground = float.NaN;
+                    foreach (var h in Physics.RaycastAll(ac.transform.position + Vector3.up * 50f, Vector3.down, 200f, ~0, QueryTriggerInteraction.Ignore).OrderBy(h => h.distance))
+                        if (h.collider.GetComponentInParent<Aircraft>() != ac) { ground = h.point.y; break; }
+                    if (float.IsNaN(ground)) { Logger.LogWarning("  no ground below"); break; }
+                    float dy = ground + c - low;
+                    var lowest = cols.OrderBy(x => x.bounds.min.y).First();
+                    foreach (var r in FindObjectsOfType<UnitPart>().Where(p => p.parentUnit == ac).Select(p => p.rb).Where(r => r != null).Distinct())
+                    { r.isKinematic = true; r.velocity = Vector3.zero; r.angularVelocity = Vector3.zero; r.position += Vector3.up * dy; r.transform.position += Vector3.up * dy; }
+                    Logger.LogInfo($"  bellyhold {c}: lowest point {lowest.name} moved {dy:F2} m to {c} m above the ground");
+                    break;
+                }
                 case "hold":   // hold <height m>: lift the player's jet and freeze it (kinematic) there; "hold 0" releases it
                 {
                     var hud = SceneSingleton<CombatHUD>.i; var ac = hud != null ? hud.aircraft : null;
@@ -443,7 +537,7 @@ namespace NODevDriverB52
                     foreach (var r in FindObjectsOfType<Renderer>())   // complex physics re-parents the parts
                     {
                         var m = r.sharedMaterial;
-                        if (m == null || !m.HasProperty("_HitPoints") || !r.name.StartsWith("MiG29_skin")) continue;
+                        if (m == null || !m.HasProperty("_HitPoints") || !(r.name.StartsWith("MiG29_skin") || m.name.StartsWith("B52_B52_Skin"))) continue;
                         m = r.material; count++;
                         if (verb == "dmgtex") { if (b != null) m.SetTexture("_BasecolorDmg", b); if (n != null) m.SetTexture("_NormalDmg", n); }
                         else if (verb == "skintex") m.SetTexture(a[0], b);
@@ -451,6 +545,74 @@ namespace NODevDriverB52
                         else m.SetFloat(a[0], float.Parse(a[1], System.Globalization.CultureInfo.InvariantCulture));
                     }
                     Logger.LogInfo($"  {verb} {arg}: {count} skin renderers");
+                    break;
+                }
+                case "hit":       // hit <part> <pierce> <blast> [fire]: real damage through UnitPart.TakeDamage (armour, networked; server only)
+                {
+                    var hud = SceneSingleton<CombatHUD>.i; var ac = hud != null ? hud.aircraft : null;
+                    if (ac == null) { Logger.LogWarning("  no aircraft"); break; }
+                    var a = arg.Split(' ');
+                    var inv = System.Globalization.CultureInfo.InvariantCulture;
+                    var p = FindObjectsOfType<UnitPart>().FirstOrDefault(u => u.parentUnit == ac && u.name == a[0]);
+                    if (p == null) { Logger.LogWarning($"  no part {a[0]}"); break; }
+                    float before = p.hitPoints;
+                    p.TakeDamage(float.Parse(a[1], inv), float.Parse(a[2], inv), 1f, a.Length > 3 ? float.Parse(a[3], inv) : 0f, 0f, PersistentID.None);
+                    Logger.LogInfo($"  hit {p.name}: hp {before:F0} -> {p.hitPoints:F0}");
+                    break;
+                }
+                case "hitto":     // hitto <part> <hp>: blast hits of at most 20 net damage each until the part is down to that hp. Game 0.35
+                                  // (on the host) checks a hit against the break threshold with its damage taken off twice: one big hit
+                                  // breaks a part well above its threshold, small ones don't
+                {
+                    var hud = SceneSingleton<CombatHUD>.i; var ac = hud != null ? hud.aircraft : null;
+                    if (ac == null) { Logger.LogWarning("  no aircraft"); break; }
+                    var a = arg.Split(' ');
+                    var p = FindObjectsOfType<UnitPart>().FirstOrDefault(u => u.parentUnit == ac && u.name == a[0]);
+                    if (p == null) { Logger.LogWarning($"  no part {a[0]}"); break; }
+                    float target = float.Parse(a[1], System.Globalization.CultureInfo.InvariantCulture), before = p.hitPoints;
+                    float tol = Mathf.Max(p.GetArmorProperties().blastTolerance, 0.01f);
+                    for (int i = 0; i < 50 && p.hitPoints > target + 0.5f; i++)
+                        p.TakeDamage(0f, Mathf.Min(20f, p.hitPoints - target) * tol, 1f, 0f, 0f, PersistentID.None);
+                    Logger.LogInfo($"  hitto {p.name}: hp {before:F0} -> {p.hitPoints:F0}");
+                    break;
+                }
+                case "structure":   // structure: the B-52's load and strength left at every part root (B52Systems.Structure)
+                {
+                    var hud = SceneSingleton<CombatHUD>.i; var ac = hud != null ? hud.aircraft : null;
+                    var st = BepInEx.Bootstrap.Chainloader.PluginInfos.TryGetValue("com.ironman1213.b52systems", out var pi) ? pi.Instance.GetType().Assembly.GetType("B52Systems.Structure") : null;
+                    if (ac == null || st == null) { Logger.LogWarning("  no aircraft or no B52Systems"); break; }
+                    var rep = (string)st.GetMethod("Report").Invoke(null, new object[] { ac });
+                    foreach (var line in rep.Split('\n')) Logger.LogInfo("  " + line);
+                    break;
+                }
+                case "expectoff":   // expectoff <part> [<part>...] [<part>?...]: those parts have come off the player's jet, every other part is still on; a part marked ? may or may not be off
+                {
+                    var hud = SceneSingleton<CombatHUD>.i; var ac = hud != null ? hud.aircraft : null;
+                    if (ac == null) { Logger.LogWarning("  no aircraft"); break; }
+                    var words = arg.Split(new[] { ' ' }, System.StringSplitOptions.RemoveEmptyEntries);
+                    var want = new HashSet<string>(words.Where(w => !w.EndsWith("?")));
+                    var maybe = new HashSet<string>(words.Where(w => w.EndsWith("?")).Select(w => w.TrimEnd('?')));
+                    var acParts2 = FindObjectsOfType<UnitPart>().Where(u => u.parentUnit == ac).ToList();
+                    var off = acParts2.Where(u => u.IsDetached()).Select(u => u.name).OrderBy(s => s).ToList();
+                    bool ok = want.IsSubsetOf(off) && off.All(o => want.Contains(o) || maybe.Contains(o));
+                    Test(ok, $"detached parts: [{string.Join(" ", off)}], expected [{string.Join(" ", want.OrderBy(s => s))}]" + (maybe.Count > 0 ? $", may be off: [{string.Join(" ", maybe.OrderBy(s => s))}]" : ""));
+                    break;
+                }
+                case "expectdead":   // expectdead [engine...]: exactly those engines of the player's jet have failed (Turbofan.operable false)
+                {
+                    var hud = SceneSingleton<CombatHUD>.i; var ac = hud != null ? hud.aircraft : null;
+                    if (ac == null) { Logger.LogWarning("  no aircraft"); break; }
+                    var bf = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+                    var want = new HashSet<string>(arg.Split(new[] { ' ' }, System.StringSplitOptions.RemoveEmptyEntries));
+                    var dead = new List<string>();
+                    foreach (var e in Resources.FindObjectsOfTypeAll<Turbofan>().Where(e => e.GetUnit() == ac && e.gameObject.scene.IsValid()).OrderBy(e => e.name))
+                    {
+                        bool op = (bool)typeof(Turbofan).GetField("operable", bf).GetValue(e);
+                        float hp = (float)typeof(Turbofan).GetField("hitPoints", bf).GetValue(e);
+                        Logger.LogInfo($"  {e.name}: {(op ? "running" : "failed")}, hp {hp:F0}, thrust {e.GetThrust() / 1000f:F1} kN");
+                        if (!op) dead.Add(e.name);
+                    }
+                    Test(want.SetEquals(dead), $"failed engines: [{string.Join(" ", dead)}], expected [{string.Join(" ", want.OrderBy(s => s))}]");
                     break;
                 }
                 case "hurt":      // hurt <part substring|all> <amount>: ApplyDamage on the player's jet's parts (shading/effects, no detaching)
@@ -483,6 +645,18 @@ namespace NODevDriverB52
                     var part = fhit.collider.GetComponentInParent<UnitPart>();
                     if (part != null && a.Length > 6) part.ApplyDamage(F(6), 0f, 0f, 0f);
                     Logger.LogInfo($"  fire: hit {fhit.collider.name} part {part?.name} at {ac.transform.InverseTransformPoint(fhit.point):F2} holes {(m != null)}");
+                    break;
+                }
+                case "warnlamp":   // warnlamp on|off: light the player's terrain-warning lamp for a screenshot (its CockpitWarningLights paused, or it would switch the lamp straight off), or hand it back
+                {
+                    var hud = SceneSingleton<CombatHUD>.i; var ac = hud != null ? hud.aircraft : null;
+                    if (ac == null) { Logger.LogWarning("  no aircraft"); break; }
+                    var w = ac.GetComponentInChildren<CockpitWarningLights>(true);
+                    var r = w != null ? typeof(CockpitWarningLights).GetField("terrainWarningRenderer", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)?.GetValue(w) as Renderer : null;
+                    if (w == null || r == null) { Test(false, $"warnlamp: CockpitWarningLights {(w != null ? "found" : "missing")}, lamp {(r != null ? "found" : "missing")}"); break; }
+                    bool lit = arg == "on";
+                    w.enabled = !lit; r.enabled = lit;
+                    Logger.LogInfo($"  warnlamp {arg}: {r.name} at {ac.transform.InverseTransformPoint(r.bounds.center):F2} (aircraft frame), {r.bounds.size.x:F2} x {r.bounds.size.y:F3} x {r.bounds.size.z:F3} m, material {(r.sharedMaterial != null ? r.sharedMaterial.name + " / " + (r.sharedMaterial.shader != null ? r.sharedMaterial.shader.name : "no shader") : "none")}");
                     break;
                 }
                 case "rvis":   // rvis <name prefix> on|off: show/hide the player's jet's renderers whose name starts with the prefix
@@ -535,6 +709,109 @@ namespace NODevDriverB52
                     Logger.LogInfo($"  wview {a[0]} at {target.position} -> {a[5]}");
                     break;
                 }
+                case "glassprops":   // glassprops: every renderer of the player's jet with a glass material: on/off, then the material's shader, queue, keywords and property values
+                {
+                    var hud = SceneSingleton<CombatHUD>.i; var ac = hud != null ? hud.aircraft : null;
+                    if (ac == null) { Logger.LogWarning("  no aircraft"); break; }
+                    var seen = new HashSet<Material>();
+                    foreach (var r in ac.GetComponentsInChildren<Renderer>(true))
+                        foreach (var m in r.sharedMaterials.Where(m => m != null && m.name.ToLowerInvariant().Contains("glass")))
+                        {
+                            Logger.LogInfo($"  {r.name}: enabled {r.enabled}, active {r.gameObject.activeInHierarchy}, material {m.name}");
+                            if (!seen.Add(m)) continue;
+                            var s = m.shader;
+                            Logger.LogInfo($"    shader {s.name}, queue {m.renderQueue}, keywords [{string.Join(",", m.shaderKeywords)}]");
+                            for (int i = 0; i < s.GetPropertyCount(); i++)
+                            {
+                                var n = s.GetPropertyName(i); var t = s.GetPropertyType(i);
+                                string v = t == UnityEngine.Rendering.ShaderPropertyType.Color ? m.GetColor(n).ToString("F3")
+                                         : t == UnityEngine.Rendering.ShaderPropertyType.Vector ? m.GetVector(n).ToString("F3")
+                                         : t == UnityEngine.Rendering.ShaderPropertyType.Texture ? (m.GetTexture(n) != null ? m.GetTexture(n).name : "-")
+                                         : m.GetFloat(n).ToString("F3");
+                                Logger.LogInfo($"    {n} ({t}) = {v}");
+                            }
+                        }
+                    break;
+                }
+                case "lights":   // lights: every light (type, intensity, which of layers 0/3/14 it lights, shadows), the ambient settings, and the main camera's layers
+                {
+                    string L(int mask) => $"0:{((mask >> 0) & 1) == 1} 3:{((mask >> 3) & 1) == 1} 14:{((mask >> 14) & 1) == 1}";
+                    foreach (var l in FindObjectsOfType<Light>())
+                        Logger.LogInfo($"  light {l.name} ({l.type}) on {l.enabled && l.gameObject.activeInHierarchy}, intensity {l.intensity:F2}, colour {l.color}, layers {L(l.cullingMask)}, shadows {l.shadows}, mode {l.renderMode}");
+                    Logger.LogInfo($"  ambient {RenderSettings.ambientMode}, sky {RenderSettings.ambientSkyColor}, equator {RenderSettings.ambientEquatorColor}, ground {RenderSettings.ambientGroundColor}, intensity {RenderSettings.ambientIntensity:F2}, reflections {RenderSettings.defaultReflectionMode} x{RenderSettings.reflectionIntensity:F2}");
+                    var cm = Camera.main; if (cm != null) Logger.LogInfo($"  main camera {cm.name}: layers {L(cm.cullingMask)}");
+                    for (int i = 0; i < 32; i++) { var n = LayerMask.LayerToName(i); if (i == 0 || i == 3 || i == 14) Logger.LogInfo($"  layer {i} = {n}"); }
+                    break;
+                }
+                case "matinfo":   // matinfo <renderer name>: that renderer of the player's jet: layer, shadows, and every property of each material
+                {
+                    var hud = SceneSingleton<CombatHUD>.i; var ac = hud != null ? hud.aircraft : null;
+                    var r = ac != null ? ac.GetComponentsInChildren<Renderer>(true).FirstOrDefault(x => x.name == arg) : null;
+                    if (r == null) { Logger.LogWarning("  no renderer " + arg); break; }
+                    Logger.LogInfo($"  {r.name}: layer {r.gameObject.layer}, cast {r.shadowCastingMode}, receive {r.receiveShadows}, probes {r.reflectionProbeUsage}/{r.lightProbeUsage}");
+                    foreach (var m in r.sharedMaterials.Where(m => m != null))
+                    {
+                        var s = m.shader;
+                        Logger.LogInfo($"    material {m.name}: shader {s.name}, queue {m.renderQueue}, keywords [{string.Join(",", m.shaderKeywords)}]");
+                        for (int i = 0; i < s.GetPropertyCount(); i++)
+                        {
+                            var n = s.GetPropertyName(i); var t = s.GetPropertyType(i);
+                            string v = t == UnityEngine.Rendering.ShaderPropertyType.Color ? m.GetColor(n).ToString("F3")
+                                     : t == UnityEngine.Rendering.ShaderPropertyType.Vector ? m.GetVector(n).ToString("F3")
+                                     : t == UnityEngine.Rendering.ShaderPropertyType.Texture ? (m.GetTexture(n) != null ? m.GetTexture(n).name : "-")
+                                     : m.GetFloat(n).ToString("F3");
+                            if (!n.StartsWith("unity_")) Logger.LogInfo($"      {n} = {v}");
+                        }
+                    }
+                    break;
+                }
+                case "glasspass":   // glasspass [<pass> on|off]: the player's jet's glass shader passes (ShadowCaster etc.) and whether each is enabled; with arguments, switch one on that jet's own copy
+                {
+                    var hud = SceneSingleton<CombatHUD>.i; var ac = hud != null ? hud.aircraft : null;
+                    if (ac == null) { Logger.LogWarning("  no aircraft"); break; }
+                    var a = arg.Split(new[] { ' ' }, System.StringSplitOptions.RemoveEmptyEntries);
+                    foreach (var r in ac.GetComponentsInChildren<Renderer>(true))
+                    {
+                        var mats = r.sharedMaterials; bool changed = false;
+                        for (int i = 0; i < mats.Length; i++)
+                        {
+                            var m = mats[i];
+                            if (m == null || !m.name.ToLowerInvariant().Contains("glass")) continue;
+                            if (a.Length >= 2)
+                            {
+                                if (!m.name.EndsWith("(test)")) { m = mats[i] = new Material(m) { name = m.name + " (test)" }; changed = true; }
+                                m.SetShaderPassEnabled(a[0], a[1] == "on");
+                            }
+                            var passes = new List<string>();
+                            for (int p = 0; p < m.passCount; p++) passes.Add($"{m.GetPassName(p)}={(m.GetShaderPassEnabled(m.GetPassName(p)) ? "on" : "off")}");
+                            Logger.LogInfo($"  {r.name} [{m.name}] cast {r.shadowCastingMode}: {string.Join(" ", passes)}");
+                        }
+                        if (changed) r.sharedMaterials = mats;
+                    }
+                    break;
+                }
+                case "glassset":   // glassset <property> <v> [g b a]: set a float (one value) or colour (four) on the player's jet's glass (its own copy of the material, runtime only)
+                {
+                    var hud = SceneSingleton<CombatHUD>.i; var ac = hud != null ? hud.aircraft : null;
+                    if (ac == null) { Logger.LogWarning("  no aircraft"); break; }
+                    var a = arg.Split(' ');
+                    float F(int i) => float.Parse(a[i], System.Globalization.CultureInfo.InvariantCulture);
+                    int n = 0;
+                    foreach (var r in ac.GetComponentsInChildren<Renderer>(true))
+                    {
+                        var mats = r.sharedMaterials; bool changed = false;
+                        for (int i = 0; i < mats.Length; i++)
+                        {
+                            if (mats[i] == null || !mats[i].name.ToLowerInvariant().Contains("glass")) continue;
+                            if (!mats[i].name.EndsWith("(test)")) { mats[i] = new Material(mats[i]) { name = mats[i].name + " (test)" }; changed = true; }
+                            if (a.Length >= 5) mats[i].SetColor(a[0], new Color(F(1), F(2), F(3), F(4))); else mats[i].SetFloat(a[0], F(1));
+                            n++;
+                        }
+                        if (changed) r.sharedMaterials = mats;
+                    }
+                    Logger.LogInfo($"  glassset {arg}: {n} glass slots");
+                    break;
+                }
                 case "shaderprops":   // shaderprops: the skin shader's properties
                 {
                     var hud = SceneSingleton<CombatHUD>.i; var ac = hud != null ? hud.aircraft : null;
@@ -552,8 +829,9 @@ namespace NODevDriverB52
                     if (!BepInEx.Bootstrap.Chainloader.PluginInfos.TryGetValue(a[0], out var pi)) { Logger.LogWarning("  no plugin " + a[0]); break; }
                     var cfg = pi.Instance.Config;
                     var def = new BepInEx.Configuration.ConfigDefinition(a[1], a[2]);
-                    if (!cfg.TryGetEntry<string>(def, out var e)) { Logger.LogWarning($"  no string entry {a[1]}/{a[2]}"); break; }
-                    try { e.Value = a[3]; Logger.LogInfo($"  {a[1]}/{a[2]} = {e.Value}"); } catch (System.Exception ex) { Logger.LogWarning("  " + ex.Message); }
+                    if (!cfg.ContainsKey(def)) { Logger.LogWarning($"  no entry {a[1]}/{a[2]}"); break; }
+                    var e = cfg[def];   // any type: the value is converted from its text form (true/false, numbers, strings)
+                    try { e.SetSerializedValue(a[3]); Logger.LogInfo($"  {a[1]}/{a[2]} = {e.BoxedValue}"); } catch (System.Exception ex) { Logger.LogWarning("  " + ex.Message); }
                     break;
                 }
                 case "texlimit":   // texlimit <n>: QualitySettings.globalTextureMipmapLimit (0 full, 1 half, 2 quarter: the game's Texture Quality)
@@ -591,11 +869,12 @@ namespace NODevDriverB52
                     else Test(broken == 0, $"parts: {broken} of {total} joints broken");
                     break;
                 }
-                case "gtest":   // gtest <pitch deg>: player's jet to 1,500 m up at 220 m/s, then nose up by that much; logs g and how far each part moves off the root
+                case "gtest":   // gtest <pitch deg> [log]: player's jet to 1,500 m up at 220 m/s, then nose up by that much; logs g and how far each part moves off the root
                 {
                     var hud = SceneSingleton<CombatHUD>.i; var ac = hud != null ? hud.aircraft : null;
                     if (ac == null) { Logger.LogWarning("  no aircraft"); break; }
-                    hud.StartCoroutine(GTest(ac, float.Parse(arg, System.Globalization.CultureInfo.InvariantCulture)));
+                    var ga = arg.Split(new[] { ' ' }, System.StringSplitOptions.RemoveEmptyEntries);
+                    hud.StartCoroutine(GTest(ac, float.Parse(ga[0], System.Globalization.CultureInfo.InvariantCulture), !(ga.Length > 1 && ga[1] == "log")));
                     break;
                 }
                 case "pickac":   // pickac <definition name>: clicks the aircraft selection button for that aircraft (exact name, e.g. MiG29SMT)
@@ -645,7 +924,14 @@ namespace NODevDriverB52
                     var hud = SceneSingleton<CombatHUD>.i; var ac = hud != null ? hud.aircraft : null;
                     if (ac == null) { Logger.LogWarning("  no aircraft"); break; }
                     var inp = ac.GetInputs();
-                    Logger.LogInfo($"  speed {ac.speed:F1} m/s, radar alt {ac.radarAlt:F2}, throttle {(inp != null ? inp.throttle : -1f):F2}, gear {ac.gearState}, chute {ChuteOut()}");
+                    Logger.LogInfo($"  speed {ac.speed:F1} m/s, radar alt {ac.radarAlt:F2}, throttle {(inp != null ? inp.throttle : -1f):F2}, gear {ac.gearState}, chute {ChuteOut()}, g {ac.gForce:F2}, pitch {Pitch(ac):F1}");
+                    break;
+                }
+                case "gwatch":   // gwatch <seconds>: the player's jet's lowest and highest g (Aircraft.gForce) each second, and its speed and pitch
+                {
+                    var hud = SceneSingleton<CombatHUD>.i; var ac = hud != null ? hud.aircraft : null;
+                    if (ac == null) { Logger.LogWarning("  no aircraft"); break; }
+                    StartCoroutine(GWatch(ac, float.Parse(arg, System.Globalization.CultureInfo.InvariantCulture)));
                     break;
                 }
                 case "setgear":   // setgear true|false
@@ -729,7 +1015,9 @@ namespace NODevDriverB52
                         var b = new Bounds(); bool any = false;
                         foreach (var mf in root.GetComponentsInChildren<MeshFilter>(true))
                         {
-                            if (mf.sharedMesh == null) continue; var mb = mf.sharedMesh.bounds;
+                            if (mf.sharedMesh == null) continue;
+                            var mr = mf.GetComponent<MeshRenderer>(); if (mr != null && !mr.enabled) continue;   // hidden (a munition's game mesh under its own model)
+                            var mb = mf.sharedMesh.bounds;
                             for (int c = 0; c < 8; c++)
                             {
                                 var p = frame.InverseTransformPoint(mf.transform.TransformPoint(mb.center + Vector3.Scale(mb.extents, new Vector3((c & 1) == 0 ? -1 : 1, (c & 2) == 0 ? -1 : 1, (c & 4) == 0 ? -1 : 1))));
@@ -787,7 +1075,7 @@ namespace NODevDriverB52
                     var hangar = hangars.Where(h => h.attachedUnit.definition.jsonKey == "hangar_heavy").OrderBy(h => (h.transform.position - from).sqrMagnitude).FirstOrDefault()
                                  ?? hangars.OrderBy(h => (h.transform.position - from).sqrMagnitude).FirstOrDefault();
                     if (hangar == null) { Logger.LogWarning("  no hangar"); break; }
-                    var res = hangar.TrySpawnAircraft(null, def, default(LiveryKey), null, 0.6f);
+                    var res = hangar.TrySpawnAircraft(null, def, default(LiveryKey), null, null, 0.6f);
                     aiDef = def; aiSince = Time.time;
                     Logger.LogInfo($"  spawnai {def.unitName} from {hangar.attachedUnit.definition.unitName} at {hangar.parentAirbase?.name}: allowed {res.Allowed}, delayed {res.DelayedSpawn}");
                     if (!res.Allowed) StartCoroutine(SpawnAiDirect(hangar, def));   // the hangar refused player-less spawns: do what it does ourselves
@@ -866,6 +1154,35 @@ namespace NODevDriverB52
                     Test(key == arg, $"player aircraft is {arg} (got {key})");
                     break;
                 }
+                case "camstate":   // camstate orbit|cockpit|chase: switch the game's camera, so the aircraft renders as in that view (cockpit view hides the exterior, the others hide the cockpit list)
+                {
+                    var csm = FindObjectOfType<CameraStateManager>();
+                    if (csm == null) { Logger.LogWarning("  no CameraStateManager"); break; }
+                    CameraBaseState st = arg == "cockpit" ? csm.cockpitState : arg == "chase" ? (CameraBaseState)csm.chaseState : csm.orbitState;
+                    csm.SwitchState(st);
+                    Logger.LogInfo($"  camstate {arg}: now {csm.currentState?.GetType().Name}");
+                    break;
+                }
+                case "bayopen":   // bayopen [seconds]: open every bay door on the player's aircraft for that long (default 60 s), for screenshots of the bay
+                {
+                    var hud = SceneSingleton<CombatHUD>.i; var ac = hud != null ? hud.aircraft : null;
+                    if (ac == null) { Logger.LogWarning("  no player aircraft"); break; }
+                    float secs = string.IsNullOrEmpty(arg) ? 60f : float.Parse(arg, System.Globalization.CultureInfo.InvariantCulture);
+                    var doors = ac.GetComponentsInChildren<BayDoor>(true);
+                    foreach (var d in doors) d.OpenDoor(secs);
+                    Logger.LogInfo($"  bayopen: {doors.Length} doors open for {secs:F0} s");
+                    break;
+                }
+                case "forcelod":   // forcelod <level>|off: pin the player's aircraft to one LOD level (0 = full detail, 1 = the distant model), for close-up screenshots
+                {
+                    var hud = SceneSingleton<CombatHUD>.i; var ac = hud != null ? hud.aircraft : null;
+                    var lod = ac != null ? ac.GetComponent<LODGroup>() : null;
+                    if (lod == null) { Logger.LogWarning("  no LODGroup on the player's aircraft"); break; }
+                    lod.ForceLOD(arg == "off" ? -1 : int.Parse(arg));
+                    var lods = lod.GetLODs();
+                    Logger.LogInfo($"  forcelod {arg}: {lods.Length} levels ({string.Join(", ", lods.Select(l => $"{l.renderers.Length} renderers from {l.screenRelativeTransitionHeight:P0}"))})");
+                    break;
+                }
                 case "emitfx":   // emitfx <name part> <count>: make the player's particle systems whose object name contains <name part> emit, e.g. the tyre dust, for a screenshot
                 {
                     var a = arg.Split(' ');
@@ -894,6 +1211,46 @@ namespace NODevDriverB52
                     Logger.LogInfo($"  cockpit fill {k:F2} on {done.Count} materials: {string.Join(", ", done.Select(m => m.name))}");
                     break;
                 }
+                case "tod":   // tod <hours>: set the time of day (0-24) with the game's lighting, sky and reflections updated at once
+                {
+                    var li = NetworkSceneSingleton<LevelInfo>.i;
+                    if (li == null) { Logger.LogWarning("  no LevelInfo"); break; }
+                    li.SetTimeOfDay(float.Parse(arg, System.Globalization.CultureInfo.InvariantCulture));
+                    Logger.LogInfo($"  time of day {li.timeOfDay:F1} h, ambient light {li.GetAmbientLight():F3}");
+                    break;
+                }
+                case "nvg":   // nvg on|off: switch the game's night vision as its key would (it takes effect on its next Update)
+                {
+                    var nv = NightVision.i;
+                    var vol = nv != null ? HarmonyLib.AccessTools.Field(typeof(NightVision), "postProcessing").GetValue(nv) as Behaviour : null;
+                    if (vol == null) { Logger.LogWarning("  no night vision"); break; }
+                    bool want = arg.Trim() == "on";
+                    var sel = HarmonyLib.AccessTools.Field(typeof(NightVision), "nightVisSelected");
+                    sel.SetValue(nv, want);   // as Toggle does, without its block while a menu or the cursor is up
+                    Logger.LogInfo($"  night vision {(want ? "on" : "off")} (selected {(bool)sel.GetValue(nv)})");
+                    break;
+                }
+                case "ignition":   // ignition on|off: the engines' switch, as the game's Toggle Engine key (0.35's BootHandler turns it off for a jet spawned on the ground in cockpit view, until the first throttle)
+                {
+                    var hud = SceneSingleton<CombatHUD>.i; var ac = hud != null ? hud.aircraft : null;
+                    if (ac == null) { Logger.LogWarning("  no aircraft"); break; }
+                    bool on = arg.Trim() != "off", was = ac.Ignition;
+                    if (was != on) ac.CmdToggleIgnition();
+                    // as the key does: the first use of the engines counts as the first throttle, handled. (The start-up
+                    // screen otherwise toggles the switch itself at the first throttle, turning engines switched on here off.)
+                    if (ac.TryGetPilotPlayerState(out var ps))
+                    {
+                        var used = typeof(PilotPlayerState).GetField("hasUsedThrottle", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                        var ev = typeof(PilotPlayerState).GetField("OnFirstThrottleUse", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                        if (used != null && !(bool)used.GetValue(ps))
+                        {
+                            used.SetValue(ps, true);
+                            (ev?.GetValue(ps) as System.Action<bool>)?.Invoke(true);
+                        }
+                    }
+                    Logger.LogInfo($"  ignition {(was ? "on" : "off")} -> {(ac.Ignition ? "on" : "off")}");
+                    break;
+                }
                 case "b52live":   // b52live: checks on the player's own B-52 (B52Check.Live: crab reset, engine sound, altimeter) and its fans turning
                 {
                     var hud = SceneSingleton<CombatHUD>.i; var ac = hud != null ? hud.aircraft : null;
@@ -910,6 +1267,54 @@ namespace NODevDriverB52
                     Logger.LogInfo($"  crab {arg} deg");
                     break;
                 }
+                case "crew":   // crew [count]: every crew member of the player's aircraft: station (aircraft frame), facing, hit points, dead / ejected; passes if there are that many
+                {
+                    var hud = SceneSingleton<CombatHUD>.i; var ac = hud != null ? hud.aircraft : null;
+                    if (ac == null || ac.pilots == null) { Logger.LogWarning("  no aircraft"); break; }
+                    var hpF = typeof(Pilot).GetField("hitPoints", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                    foreach (var pl in ac.pilots.Where(x => x != null))
+                    {
+                        var at = ac.transform.InverseTransformPoint(pl.transform.position);
+                        bool aft = Vector3.Dot(pl.transform.forward, ac.transform.forward) < 0;
+                        Logger.LogInfo($"  {pl.name}: at {at:F2}, facing {(aft ? "aft" : "forward")}, hp {(float)hpF.GetValue(pl):F0}, seat {pl.HasEjectionSeat()}, dead {pl.dead}, ejected {pl.ejected}");
+                    }
+                    if (arg.Length > 0) Test(ac.pilots.Length == int.Parse(arg), $"crew: {ac.pilots.Length} ({string.Join(", ", ac.pilots.Select(x => x.name))}), expected {arg}");
+                    break;
+                }
+                case "tanks":   // tanks: every fuel tank of the player's aircraft: its part, where it sits (aircraft frame, and from the part's pivot), fuel, leak rate, fire
+                {
+                    var hud = SceneSingleton<CombatHUD>.i; var ac = hud != null ? hud.aircraft : null;
+                    if (ac == null) { Logger.LogWarning("  no aircraft"); break; }
+                    foreach (var t in ac.GetFuelTanks()) Logger.LogInfo("  " + TankLine(ac, t));
+                    break;
+                }
+                case "expecttank":   // expecttank <part> leak|fire|dry|sealed: the tank on that part is leaking, burning, empty, or neither leaking nor burning
+                {
+                    var hud = SceneSingleton<CombatHUD>.i; var ac = hud != null ? hud.aircraft : null;
+                    if (ac == null) { Logger.LogWarning("  no aircraft"); break; }
+                    var a = arg.Split(' ');
+                    var t = ac.GetFuelTanks().FirstOrDefault(x => TankPart(x)?.name == a[0]);
+                    if (t == null) { Test(false, $"no tank on {a[0]}"); break; }
+                    float leak = TankF(t, "leakRate"); bool fire = TankB(t, "onFire");
+                    bool ok = a[1] == "leak" ? leak > 0 : a[1] == "fire" ? fire : a[1] == "dry" ? t.fuelMass <= 0 : leak <= 0 && !fire;
+                    Test(ok, $"tank {a[0]} {a[1]}: {TankLine(ac, t)}");
+                    break;
+                }
+                case "fuelwatch":   // fuelwatch <seconds> <part...>: fly that long; passes if fuel came only out of the tanks on the named parts (and the leaking ones)
+                {
+                    var hud = SceneSingleton<CombatHUD>.i; var ac = hud != null ? hud.aircraft : null;
+                    if (ac == null) { Logger.LogWarning("  no aircraft"); break; }
+                    var a = arg.Split(new[] { ' ' }, System.StringSplitOptions.RemoveEmptyEntries);
+                    StartCoroutine(FuelWatch(ac, float.Parse(a[0], System.Globalization.CultureInfo.InvariantCulture), new HashSet<string>(a.Skip(1))));
+                    break;
+                }
+                case "ejectwatch":   // ejectwatch <seconds>: eject, then follow each crewman's first 1.5 s in the aircraft frame; passes if the lower deck's two went down through the belly and the rest up
+                {
+                    var hud = SceneSingleton<CombatHUD>.i; var ac = hud != null ? hud.aircraft : null;
+                    if (ac == null) { Logger.LogWarning("  no aircraft"); break; }
+                    StartCoroutine(EjectWatch(ac, float.Parse(arg, System.Globalization.CultureInfo.InvariantCulture)));
+                    break;
+                }
                 case "eject":   // eject: the player's aircraft starts its ejection sequence; passes if the crew's seats leave it within 5 s
                 {
                     var hud = SceneSingleton<CombatHUD>.i; var ac = hud != null ? hud.aircraft : null;
@@ -920,10 +1325,29 @@ namespace NODevDriverB52
                 case "b52check":   // B-52 mod checks (B52Check.cs): "[TEST] PASS/FAIL" lines
                     B52Check.Run(Logger, Test);
                     break;
-                case "stick":   // stick <pitch> <roll> <yaw> | stick off: hold the game's inputs there (-1..1, pitch + = nose down) until "stick off"
+                case "loadout":   // loadout <station name part> <mount jsonKey|none>: change one station of the player's loadout (TailGun.cs)
+                    TailGun.Loadout(arg, Logger, Test);
+                    break;
+                case "spawnhostile":   // spawnhostile <jsonKey> <m> <bearing deg, 180 astern> [m/s] [loadout index]: an AI aircraft of the other side (TailGun.cs)
+                    TailGun.SpawnHostile(arg, Logger);
+                    break;
+                case "spawnground":   // spawnground <vehicle jsonKey> <m> <bearing deg>: an enemy vehicle on the ground there, holding position; no key lists those with a radar (TailGun.cs)
+                    TailGun.SpawnGround(arg, Logger);
+                    break;
+                case "jamwatch":   // jamwatch <seconds>: every jamming of an enemy unit in that time (who jammed whom, how hard); passes if a MALD-J jammed a radar
+                    StartCoroutine(JamWatch(float.Parse(arg, System.Globalization.CultureInfo.InvariantCulture)));
+                    break;
+                case "tailgun":   // tailgun [on|off]: the player's tail turret, its station and aim (TailGun.cs)
+                    TailGun.Report(arg, Logger, Test);
+                    break;
+                case "turretwatch":   // turretwatch <seconds>: log the tail turret each second; passes if it took a target and fired (TailGun.cs)
+                    StartCoroutine(TailGun.Watch(float.Parse(arg, System.Globalization.CultureInfo.InvariantCulture), Logger, Test));
+                    break;
+                case "stick":   // stick <pitch> <roll> <yaw> | stick off: hold the game's inputs there (-1..1, pitch + = nose down) until "stick off"; ends a cruise hold
                 {
                     var a = arg.Split(' ');
                     float F(int i) => float.Parse(a[i], System.Globalization.CultureInfo.InvariantCulture);
+                    if (arg != "off") ++flightGen;   // takes the stick from the cruise hold (it would set it back next frame)
                     StickHold.Held = arg == "off" ? (Vector3?)null : new Vector3(F(0), F(1), F(2));
                     break;
                 }
@@ -987,6 +1411,49 @@ namespace NODevDriverB52
                     Logger.LogInfo($"  hitray: {best}");
                     break;
                 }
+                case "rayall":   // rayall <ox oy oz> <tx ty tz>: every mesh triangle of the player's jet on the ray from o towards t (aircraft frame), in order: object, material, front or back face, distance
+                {
+                    var hud = SceneSingleton<CombatHUD>.i; var ac = hud != null ? hud.aircraft : null;
+                    if (ac == null) { Logger.LogWarning("  no aircraft"); break; }
+                    var a = arg.Split(' ');
+                    float F(int i) => float.Parse(a[i], System.Globalization.CultureInfo.InvariantCulture);
+                    var o = ac.transform.TransformPoint(new Vector3(F(0), F(1), F(2)));
+                    var d = (ac.transform.TransformPoint(new Vector3(F(3), F(4), F(5))) - o).normalized;
+                    var hits = new List<(float t, string s)>();
+                    foreach (var mf in ac.GetComponentsInChildren<MeshFilter>(true))
+                    {
+                        var mr = mf.GetComponent<MeshRenderer>();
+                        var mesh = mf.sharedMesh;
+                        if (mesh == null || mr == null || !mr.enabled || !mr.gameObject.activeInHierarchy || !mesh.isReadable) continue;
+                        var lo = mf.transform.InverseTransformPoint(o); var ld = mf.transform.InverseTransformDirection(d);
+                        var v = mesh.vertices;
+                        for (int sm = 0; sm < mesh.subMeshCount; sm++)
+                        {
+                            var tri = mesh.GetTriangles(sm);
+                            var mat = sm < mr.sharedMaterials.Length && mr.sharedMaterials[sm] != null ? mr.sharedMaterials[sm].name : "?";
+                            for (int i = 0; i < tri.Length; i += 3)
+                            {
+                                Vector3 p0 = v[tri[i]], e1 = v[tri[i + 1]] - p0, e2 = v[tri[i + 2]] - p0, h = Vector3.Cross(ld, e2);
+                                float det = Vector3.Dot(e1, h); if (Mathf.Abs(det) < 1e-9f) continue;
+                                float inv = 1f / det; var sv = lo - p0; float u = Vector3.Dot(sv, h) * inv; if (u < 0 || u > 1) continue;
+                                var q = Vector3.Cross(sv, e1); float w = Vector3.Dot(ld, q) * inv; if (w < 0 || u + w > 1) continue;
+                                float tt = Vector3.Dot(e2, q) * inv; if (tt <= 0.01f) continue;
+                                bool front = Vector3.Dot(Vector3.Cross(e1, e2), ld) < 0;
+                                var hp = ac.transform.InverseTransformPoint(mf.transform.TransformPoint(lo + ld * tt));
+                                string path = mf.name; for (var pt = mf.transform.parent; pt != null && pt != ac.transform; pt = pt.parent) path = pt.name + "/" + path;
+                                hits.Add((tt * mf.transform.lossyScale.x, $"{path} [{mat}] {(front ? "front" : "back")} at {hp:F2}"));
+                            }
+                        }
+                    }
+                    Logger.LogInfo($"  rayall to ({a[3]} {a[4]} {a[5]}): {hits.Count} hits");
+                    foreach (var hh in hits.OrderBy(x => x.t).Take(8)) Logger.LogInfo($"    {hh.t:F2} m: {hh.s}");
+                    break;
+                }
+                case "mwatch":   // mwatch <seconds>: follow every missile or bomb released in that time (munition, mass, speed, height every 2 s, how it ends); passes if one flew
+                {
+                    StartCoroutine(MissileWatch(float.Parse(arg, System.Globalization.CultureInfo.InvariantCulture)));
+                    break;
+                }
                 case "salvo":   // salvo <station> <trigger pulls> [interval s]: select that weapon station and pull the trigger; checks something left
                 {
                     var hud = SceneSingleton<CombatHUD>.i; var ac = hud != null ? hud.aircraft : null;
@@ -1021,7 +1488,6 @@ namespace NODevDriverB52
                     if (best == null) { Logger.LogWarning("  no runway"); break; }
                     var dir = best.End.position - best.Start.position; float len = dir.magnitude; dir.y = 0f; dir.Normalize();
                     var at = best.Start.position + dir * 60f;
-                    var rot = Quaternion.LookRotation(dir, Vector3.up) * Quaternion.Inverse(Quaternion.LookRotation(Vector3.ProjectOnPlane(ac.transform.forward, Vector3.up).normalized, Vector3.up));
                     var pivot = ac.transform.position;
                     // keep the jet's height over the ground (its root sits well above the wheels)
                     float Ground(Vector3 from, float range)   // distance down to the first collider that is not part of this jet
@@ -1032,7 +1498,13 @@ namespace NODevDriverB52
                     }
                     // in the air (after a takeoff), reuse the height this jet had standing on the ground
                     float g0 = Ground(pivot + Vector3.up * 0.5f, 50f), h0 = g0 > 0f && g0 < 6f ? g0 - 0.5f : (runwayAc == ac && runwayH0 > 0f ? runwayH0 : 2f);
-                    if (g0 > 0f && g0 < 6f) { runwayAc = ac; runwayH0 = h0; }
+                    // its attitude: standing, as it stands; flying (nose up, banked), the attitude it had standing, else level.
+                    // Set down at its standing height with the nose 5 deg up, it dropped onto its front trucks and the jolt
+                    // broke the cockpit off.
+                    var tilt = Quaternion.Inverse(Quaternion.LookRotation(Vector3.ProjectOnPlane(ac.transform.forward, Vector3.up).normalized, Vector3.up)) * ac.transform.rotation;
+                    if (g0 > 0f && g0 < 6f) { runwayAc = ac; runwayH0 = h0; runwayTilt = tilt; }
+                    else tilt = runwayAc == ac ? runwayTilt : Quaternion.identity;
+                    var rot = Quaternion.LookRotation(dir, Vector3.up) * tilt * Quaternion.Inverse(ac.transform.rotation);
                     float g1 = Ground(at + Vector3.up * 30f, 100f); if (g1 > 0f) at = at + Vector3.up * (30f - g1);
                     at += Vector3.up * (h0 + 0.05f);
                     foreach (var rb in FindObjectsOfType<UnitPart>().Where(q => q.parentUnit == ac).Select(q => q.rb).Where(r => r != null).Distinct())
@@ -1068,6 +1540,15 @@ namespace NODevDriverB52
                     StartCoroutine(TaxiOut(ac, F(0), F(1), a.Length > 2 ? F(2) : 120f));
                     break;
                 }
+                case "land":   // land <approach km/h> <distance m> [player|fullaft] [flare height m]: from the runway (after "runway"), out onto a 3 deg final that far back with gear and flaps down, the glide path flown by a simple pitch, speed and wings-level hold, then the flare: "player" pulls for a gentle sink, "fullaft" holds full nose-up stick (pitch authority). Logs the flare and the touchdown sink, then idle, brakes and the chute.
+                {
+                    var hud = SceneSingleton<CombatHUD>.i; var ac = hud != null ? hud.aircraft : null;
+                    if (ac == null) { Logger.LogWarning("  no aircraft"); break; }
+                    var a = arg.Split(' ');
+                    float F(int i) => float.Parse(a[i], System.Globalization.CultureInfo.InvariantCulture);
+                    StartCoroutine(Land(ac, F(0), F(1), a.Length > 2 ? a[2] : "player", a.Length > 3 ? F(3) : 15f));
+                    break;
+                }
                 case "rollout":   // rollout <km/h>: on the runway, roll at that speed, then idle and full brakes; logs the stopping distance
                 {
                     var hud = SceneSingleton<CombatHUD>.i; var ac = hud != null ? hud.aircraft : null;
@@ -1084,7 +1565,7 @@ namespace NODevDriverB52
                     if (def == null) { Logger.LogWarning("  no aircraft definition " + a[0] + "; have: " + string.Join(", ", Resources.FindObjectsOfTypeAll<AircraftDefinition>().Select(d => d.jsonKey))); break; }
                     int n = int.Parse(a[1]); float dist = float.Parse(a[2], System.Globalization.CultureInfo.InvariantCulture);
                     var prm = def.aircraftParameters;
-                    var loadout = prm.StandardLoadouts != null && prm.StandardLoadouts.Length > 0 ? prm.StandardLoadouts[0].loadout : prm.loadouts[1];
+                    var loadout = prm.StandardLoadouts != null && prm.StandardLoadouts.Length > 0 ? prm.StandardLoadouts[0].loadout : prm.DefaultPlayerLoadout;
                     var fwd = Vector3.ProjectOnPlane(ac.transform.forward, Vector3.up).normalized;
                     var sp = NetworkSceneSingleton<Spawner>.i;
                     for (int i = 0; i < n; i++)
@@ -1113,6 +1594,71 @@ namespace NODevDriverB52
             GameObject.Find("MiG29_brake_chute") != null
             || FindObjectsOfType<MeshRenderer>().Any(r => r.name == "B52_DragChute" && r.GetComponents<MonoBehaviour>().All(m => m.GetType().Name != "ChuteDrop"));
 
+        System.Collections.IEnumerator JamWatch(float seconds)
+        {
+            var me = FindObjectsOfType<Aircraft>().FirstOrDefault(a => a.Player != null);
+            var hooked = new System.Collections.Generic.List<(Unit u, System.Action<Unit.JamEventArgs> h)>();
+            var hits = new System.Collections.Generic.Dictionary<string, (int n, float max)>();
+            float t0 = Time.time, nextLog = 0f;
+            while (Time.time - t0 < seconds)
+            {
+                foreach (var u in FindObjectsOfType<Unit>())
+                {
+                    if (u == null || me == null || u.NetworkHQ == null || u.NetworkHQ == me.NetworkHQ || u.radar == null || hooked.Any(x => x.u == u)) continue;
+                    var unit = u;
+                    System.Action<Unit.JamEventArgs> h = e =>
+                    {
+                        string k = $"{unit.name} by {(e.jammingUnit != null && e.jammingUnit.definition != null ? e.jammingUnit.definition.jsonKey : "?")}";
+                        hits.TryGetValue(k, out var v); hits[k] = (v.n + 1, Mathf.Max(v.max, e.jamAmount));
+                    };
+                    unit.onJam += h; hooked.Add((unit, h));
+                    Logger.LogInfo($"  jamwatch: watching {unit.name} (radar, emitting {unit.HasRadarEmission()})");
+                }
+                if (Time.time > nextLog)
+                {
+                    nextLog = Time.time + 5f;
+                    foreach (var (u, _) in hooked) if (u) Logger.LogInfo($"  jamwatch {Time.time - t0:F0} s: {u.name} emitting {u.HasRadarEmission()}, " +
+                        $"{(me ? Vector3.Distance(u.transform.position, me.transform.position) / 1000f : 0f):F1} km from the B-52");
+                }
+                yield return null;
+            }
+            foreach (var (u, h) in hooked) if (u) u.onJam -= h;
+            foreach (var kv in hits) Logger.LogInfo($"  jamwatch: {kv.Key}: {kv.Value.n} times, up to {kv.Value.max:F2}");
+            Test(hits.Keys.Any(k => k.EndsWith("B52_ADM160C")), hits.Count == 0 ? "jamwatch: no enemy radar was jammed" :
+                 $"jamwatch: {string.Join("; ", hits.Select(kv => $"{kv.Key} x{kv.Value.n}"))}");
+        }
+
+        System.Collections.IEnumerator MissileWatch(float seconds)
+        {
+            var seen = new System.Collections.Generic.Dictionary<Missile, (float t0, float maxSpeed, string last)>();
+            var existing = new System.Collections.Generic.HashSet<Missile>(FindObjectsOfType<Missile>());
+            float t0 = Time.time, nextLog = 0f;
+            while (Time.time - t0 < seconds)
+            {
+                foreach (var m in FindObjectsOfType<Missile>())
+                {
+                    if (existing.Contains(m) || m.definition == null) continue;
+                    if (!seen.ContainsKey(m))
+                    {
+                        seen[m] = (Time.time, 0f, "");
+                        Logger.LogInfo($"  mwatch: released {m.definition.jsonKey} ({m.definition.unitName}), {m.rb.mass:F1} kg, scale {m.transform.lossyScale.x:F2}");
+                    }
+                    var s = seen[m];
+                    float v = m.rb.velocity.magnitude;
+                    seen[m] = (s.t0, Mathf.Max(s.maxSpeed, v), $"{Time.time - s.t0:F0} s: {v:F0} m/s, {m.rb.mass:F1} kg, alt {m.transform.position.GlobalY():F0} m, {(Physics.Raycast(m.transform.position + Vector3.up * 2f, Vector3.down, out var gh, 20000f, PhysicsLayers.StaticsMask) ? (m.transform.position.y - Mathf.Max(gh.point.y, Datum.LocalSeaY)).ToString("F0") : "?")} m above ground{(m.disabled ? ", disabled" : "")}");
+                }
+                if (Time.time > nextLog)
+                {
+                    nextLog = Time.time + 2f;
+                    foreach (var kv in seen) if (kv.Key) Logger.LogInfo($"  mwatch {kv.Key.definition.jsonKey}: {kv.Value.last}");
+                }
+                yield return null;
+            }
+            foreach (var kv in seen)
+                Logger.LogInfo($"  mwatch end {(kv.Key ? kv.Key.definition.jsonKey : "(gone)")}: top speed {kv.Value.maxSpeed:F0} m/s, last {kv.Value.last}{(kv.Key ? "" : ", gone")}");
+            Test(seen.Count > 0 && seen.Values.Any(s => s.maxSpeed > 50f), $"mwatch: {seen.Count} released and flew");
+        }
+
         System.Collections.IEnumerator Salvo(Aircraft ac, int station, int pulls, float every)
         {
             if (station >= ac.weaponStations.Count) { Test(false, $"salvo: no station {station} ({ac.weaponStations.Count} stations)"); yield break; }
@@ -1132,6 +1678,7 @@ namespace NODevDriverB52
         }
 
         static Aircraft runwayAc; static float runwayH0;   // the "runway" command's last on-ground root height
+        static Quaternion runwayTilt = Quaternion.identity; // and the attitude it stood at (pitch and roll, relative to its heading)
 
         static float Pitch(Aircraft ac) { var f = ac.transform.forward; return Mathf.Asin(Mathf.Clamp(f.y, -1f, 1f)) * Mathf.Rad2Deg; }
 
@@ -1181,16 +1728,24 @@ namespace NODevDriverB52
             }
             if (ai == null) { Test(false, "AI aircraft: none spawned within 60 s"); yield break; }
             Logger.LogInfo($"  trackai: found {ai.definition.unitName} after {Time.time - t0:F0} s");
+            foreach (var rb in ai.GetComponentsInChildren<Rigidbody>(true))   // log what it bumps into while it taxis
+                if (!rb.GetComponent<ContactLog>()) rb.gameObject.AddComponent<ContactLog>().Init(ai, Logger);
             yield return Track(ai, seconds);
         }
 
         System.Collections.IEnumerator Track(Aircraft ac, float seconds)
         {
-            var start = ac.GlobalPosition(); float t0 = Time.time, maxAgl = 0f, maxDist = 0f;
+            var start = ac.GlobalPosition(); float t0 = Time.time, maxAgl = 0f, maxDist = 0f, touchSink = -1f;
+            bool airborne = false, landed = false; string lastState = "";
             var vs = new System.Collections.Generic.List<float>();
             while (Time.time - t0 < seconds && ac != null && !ac.disabled)
             {
                 var pilot = ac.pilots != null ? ac.pilots.FirstOrDefault(x => x != null) : null;
+                lastState = pilot?.GetCurrentState()?.ToString() ?? "";
+                if (ac.radarAlt > 150f) airborne = true;
+                // touchdown: back on the ground after the flight; the sink rate there, and later taxiing = landed
+                if (airborne && touchSink < 0f && ac.radarAlt < 1.5f && ac.rb != null) { touchSink = -ac.rb.velocity.y; Logger.LogInfo($"  track: touched down at {ac.speed * 3.6f:F0} km/h, sinking {touchSink:F1} m/s"); }
+                if (touchSink >= 0f && lastState.ToLower().Contains("taxi") && ac.speed < 15f) landed = true;
                 float dist = Vector3.ProjectOnPlane(ac.GlobalPosition() - start, Vector3.up).magnitude, vy = ac.rb != null ? ac.rb.velocity.y : 0f;
                 maxAgl = Mathf.Max(maxAgl, ac.radarAlt); maxDist = Mathf.Max(maxDist, dist);
                 if (ac.radarAlt > 300f) vs.Add(vy);
@@ -1199,16 +1754,100 @@ namespace NODevDriverB52
             }
             float mean = vs.Count > 0 ? vs.Average() : 0f, sd = vs.Count > 1 ? Mathf.Sqrt(vs.Sum(v => (v - mean) * (v - mean)) / (vs.Count - 1)) : 0f;
             Logger.LogInfo($"  track summary: max radar alt {maxAgl:F0} m, moved {maxDist:F0} m, vertical speed above 300 m: mean {mean:F1} m/s, spread {sd:F1} m/s over {vs.Count} samples");
-            Test(ac != null && !ac.disabled && maxAgl > 150f, $"AI flight: took off and climbed to {maxAgl:F0} m (moved {maxDist:F0} m)");
+            // An AI aircraft that lands and taxis in is parked and its crew gets out (AIPilotTaxiState.Disembark): it counts
+            // as disabled then, but that is the end of a good flight, not a crash
+            Test(maxAgl > 150f && (landed || (ac != null && !ac.disabled)), $"AI flight: took off and climbed to {maxAgl:F0} m (moved {maxDist:F0} m)" +
+                 (landed ? ", landed and taxied in" : ac != null && !ac.disabled ? ", still flying" : $", then lost ({lastState})"));
+            if (touchSink >= 0f) Test(landed && touchSink < 3f, $"AI landing: touched down sinking {touchSink:F1} m/s, {(landed ? "taxied in" : "did not taxi in")}");
         }
 
         System.Collections.IEnumerator FansTurn(Aircraft ac)
         {
+            // game 0.35 starts the engines from cold on the ground: the fans only turn once they light (N1 over 1 %)
+            if (!ac.GetComponentsInChildren<Turbofan>(true).Any(f => f.GetRPM() > 1f)) { Logger.LogInfo("  engine fans: engines not lit yet, not checked"); yield break; }
             var fans = ac.GetComponentsInChildren<Transform>(true).Where(t => t.name.StartsWith("fan_pod")).ToList();
-            var before = fans.Select(t => t.localRotation).ToList();
-            yield return new WaitForSeconds(1f);
-            int turned = fans.Where((t, i) => t != null && Quaternion.Angle(before[i], t.localRotation) > 5f).Count();
-            Test(fans.Count > 0 && turned == fans.Count, $"engine fans: {turned} of {fans.Count} turned in a second");
+            // summed frame by frame: at full power they make exactly 4 turns a second, so a second apart they are back
+            // where they were
+            var prev = fans.Select(t => t.localRotation).ToList();
+            var swept = new float[fans.Count];
+            for (float t0 = Time.time; Time.time - t0 < 1f; )
+            {
+                yield return null;
+                for (int i = 0; i < fans.Count; i++)
+                    if (fans[i] != null) { swept[i] += Quaternion.Angle(prev[i], fans[i].localRotation); prev[i] = fans[i].localRotation; }
+            }
+            int turned = swept.Count(a => a > 30f);
+            Test(fans.Count > 0 && turned == fans.Count, $"engine fans: {turned} of {fans.Count} turned in a second ({swept.DefaultIfEmpty().Average() / 360f:F1} turns)");
+        }
+
+        static readonly System.Reflection.BindingFlags Priv = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        static UnitPart TankPart(FuelTank t) => typeof(FuelTank).GetField("part", Priv).GetValue(t) as UnitPart;
+        static float TankF(FuelTank t, string f) => (float)typeof(FuelTank).GetField(f, Priv).GetValue(t);
+        static bool TankB(FuelTank t, string f) => (bool)typeof(FuelTank).GetField(f, Priv).GetValue(t);
+
+        static string TankLine(Aircraft ac, FuelTank t)
+        {
+            var p = TankPart(t);
+            var at = ac.transform.InverseTransformPoint(t.transform.position);
+            var fromPivot = p != null ? at - ac.transform.InverseTransformPoint(p.transform.position) : Vector3.zero;
+            return $"{(p != null ? p.name : "?")}: {t.fuelMass:F0} / {t.GetCapacity():F0} kg at {at:F2} ({fromPivot:F2} from the pivot), " +
+                   $"leak {TankF(t, "leakRate"):F1} kg/s, fire {TankB(t, "onFire")}, ruptured {TankB(t, "ruptured")}, part hp {(p != null ? p.hitPoints : 0):F0}";
+        }
+
+        System.Collections.IEnumerator FuelWatch(Aircraft ac, float seconds, HashSet<string> feeding)
+        {
+            var tanks = ac.GetFuelTanks().ToList();
+            var before = tanks.Select(t => t.fuelMass).ToArray();
+            yield return new WaitForSeconds(seconds);
+            var wrong = new List<string>(); float used = 0;
+            for (int i = 0; i < tanks.Count; i++)
+            {
+                var name = TankPart(tanks[i])?.name ?? "?";
+                float d = before[i] - tanks[i].fuelMass; used += d;
+                Logger.LogInfo($"  {name}: {before[i]:F0} -> {tanks[i].fuelMass:F0} kg ({d:F1})");
+                if (d > 0.5f && !feeding.Contains(name) && TankF(tanks[i], "leakRate") <= 0) wrong.Add(name);
+            }
+            Test(wrong.Count == 0 && used > 0, $"fuel: {used:F0} kg used in {seconds:F0} s, from [{string.Join(" ", feeding)}] only; also drawn from: [{string.Join(" ", wrong)}]");
+        }
+
+        System.Collections.IEnumerator EjectWatch(Aircraft ac, float seconds)
+        {
+            var lower = new HashSet<string> { "RadarNav", "Navigator" };
+            var names = ac.pilots.Select(p => p.name).ToArray();
+            var start = new Dictionary<PilotDismounted, (Vector3 at, float t)>();
+            var minY = new Dictionary<int, float>(); var maxY = new Dictionary<int, float>();
+            var belly = new Dictionary<int, bool>();
+            var cmf = ac.cockpit != null ? ac.cockpit.GetComponent<MeshFilter>() : null;
+            float bellyY = cmf != null && cmf.sharedMesh != null && cmf.sharedMesh.isReadable
+                ? cmf.sharedMesh.vertices.Min(v => ac.transform.InverseTransformPoint(cmf.transform.TransformPoint(v)).y) : -2.6f;
+            Logger.LogInfo($"  cockpit belly at {bellyY:F2} m (aircraft frame)");
+            ac.StartEjectionSequence();
+            float t0 = Time.time;
+            while (Time.time - t0 < seconds)
+            {
+                yield return new WaitForFixedUpdate();
+                foreach (var pd in FindObjectsOfType<PilotDismounted>())
+                {
+                    if (pd.parentUnit != ac.persistentID) continue;
+                    int n = pd.pilotNumber.Index;
+                    var at = ac.transform.InverseTransformPoint(pd.transform.position);
+                    if (!start.ContainsKey(pd)) { start[pd] = (at, Time.time); minY[n] = maxY[n] = 0; Logger.LogInfo($"  {names[n]} leaves at {at:F2}"); }
+                    if (Time.time - start[pd].t > 1.5f) continue;
+                    float dy = at.y - start[pd].at.y;
+                    minY[n] = Mathf.Min(minY[n], dy); maxY[n] = Mathf.Max(maxY[n], dy);
+                    if (at.y < bellyY) belly[n] = true;   // the crewman's origin is below the cockpit's lowest skin
+                }
+            }
+            bool ok = start.Count == names.Length;
+            for (int n = 0; n < names.Length; n++)
+            {
+                if (!minY.ContainsKey(n)) { Logger.LogInfo($"  {names[n]}: did not leave"); ok = false; continue; }
+                bool down = lower.Contains(names[n]);
+                bool good = down ? minY[n] < -2f && belly.ContainsKey(n) : maxY[n] > 1.5f;
+                Logger.LogInfo($"  {names[n]}: first 1.5 s from {minY[n]:F2} to {maxY[n]:F2} m (aircraft up), {(down ? "down" : "up")}{(down ? $", clear of the belly {belly.ContainsKey(n)}" : "")}: {(good ? "ok" : "WRONG")}");
+                ok &= good;
+            }
+            Test(ok, $"ejection: {start.Count} of {names.Length} crew left, lower deck down through the belly, the rest up");
         }
 
         System.Collections.IEnumerator Eject(Aircraft ac)
@@ -1344,15 +1983,151 @@ namespace NODevDriverB52
 
         // Between test steps the jet flies on: wings as they are, the nose 5 deg up, 85 % throttle, until the next flight step starts.
         int flightGen;
+        Material paintMat;
+        readonly Dictionary<Renderer, Material[]> painted = new Dictionary<Renderer, Material[]>();
         System.Collections.IEnumerator Cruise(Aircraft ac, int gen)
         {
             StickHold.Throttle = 0.85f;
             while (gen == flightGen && ac != null && !ac.disabled)
             {
-                StickHold.Held = new Vector3(-Mathf.Clamp((5f - Pitch(ac)) * 0.1f, -0.5f, 0.5f), 0f, 0f);
+                // Hold 5 deg nose up, damped by the pitch rate (without it the hold porpoises once the B-52 picks up
+                // speed, pulling 3 g and more at the top of each swing).
+                float noseUpRate = ac.rb ? -Vector3.Dot(ac.rb.angularVelocity, ac.transform.right) * Mathf.Rad2Deg : 0f;
+                // Wings level too (roll + is right, as "stick 0 -1 0" rolls left): left alone, the B-52 slowly banks
+                // and the pitch hold pulls it round a 2 g turn.
+                float bankRight = ac.rb ? -Mathf.Asin(Mathf.Clamp(ac.transform.right.y, -1f, 1f)) * Mathf.Rad2Deg : 0f;
+                float rollRateRight = ac.rb ? -Vector3.Dot(ac.rb.angularVelocity, ac.transform.forward) * Mathf.Rad2Deg : 0f;
+                float roll = -Mathf.Clamp(bankRight * 0.04f + rollRateRight * 0.05f, -0.5f, 0.5f);
+                StickHold.Held = new Vector3(-Mathf.Clamp((5f - Pitch(ac)) * 0.1f - noseUpRate * 0.15f, -0.5f, 0.5f), roll, 0f);
                 yield return null;
             }
             if (gen == flightGen) { StickHold.Held = null; StickHold.Throttle = null; }
+        }
+
+        System.Collections.IEnumerator GWatch(Aircraft ac, float seconds)
+        {
+            float end = Time.time + seconds, lo = 99f, hi = -99f, next = Time.time + 1f, worst = 1f;
+            while (Time.time < end && ac != null)
+            {
+                yield return new WaitForFixedUpdate();
+                lo = Mathf.Min(lo, ac.gForce); hi = Mathf.Max(hi, ac.gForce);
+                if (Time.time >= next)
+                {
+                    Logger.LogInfo($"  g {lo:F2} to {hi:F2}, {ac.speed:F0} m/s, pitch {Pitch(ac):F1}, bank {-Mathf.Asin(Mathf.Clamp(ac.transform.right.y, -1f, 1f)) * Mathf.Rad2Deg:F0} right, alt {ac.radarAlt:F0}");
+                    worst = Mathf.Max(worst, hi); lo = 99f; hi = -99f; next += 1f;
+                }
+            }
+            Logger.LogInfo($"  gwatch: highest {worst:F2} g");
+        }
+
+        static float PitchHold(float target, float pitch, float q, ref float trim)
+        {
+            float e = target - pitch;                                        // + : nose wanted higher
+            trim = Mathf.Clamp(trim - 0.04f * e * Time.fixedDeltaTime, -1f, 1f);
+            return Mathf.Clamp(trim - 0.12f * e + 0.06f * q, -1f, 1f);
+        }
+
+        System.Collections.IEnumerator Land(Aircraft ac, float kmh, float dist, string mode, float flareH)
+        {
+            int gen = ++flightGen;
+            var bf = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public;
+            const float Glide = 3f;
+            // the touchdown point 300 m down the runway from where the jet stands, along its heading
+            var axis = Vector3.ProjectOnPlane(ac.transform.forward, Vector3.up).normalized;
+            // a GlobalPosition: moving 4 km shifts the game's floating origin, and a scene position would go stale
+            var td = ac.GlobalPosition() + axis * 300f; float alt0 = ac.radarAlt;
+            var parts = FindObjectsOfType<UnitPart>().Where(q => q.parentUnit == ac).ToList();
+            int Intact() => parts.Count(q => q != null && q.GetType().GetField("joints", bf)?.GetValue(q) is System.Array js
+                                            && js.Cast<object>().All(j => j.GetType().GetField("joint", bf)?.GetValue(j) as Joint != null));
+            int intact0 = Intact();
+            float v = kmh / 3.6f;
+            var vel = (axis * Mathf.Cos(Glide * Mathf.Deg2Rad) - Vector3.up * Mathf.Sin(Glide * Mathf.Deg2Rad)) * v;
+            var shift = -axis * (dist + 300f) + Vector3.up * (dist * Mathf.Tan(Glide * Mathf.Deg2Rad));
+            foreach (var rb in parts.Select(q => q.rb).Where(r => r != null).Distinct())
+            { rb.isKinematic = false; rb.transform.position += shift; rb.position = rb.transform.position; rb.velocity = vel; rb.angularVelocity = Vector3.zero; }
+            var vp = typeof(Pilot).GetField("velocityPrev", bf);
+            foreach (var pl in ac.pilots) if (pl != null) vp?.SetValue(pl, vel);
+            typeof(Aircraft).GetField("velocityPrev", bf)?.SetValue(ac, vel);
+            ac.SetGear(true);
+            var inp = ac.GetInputs();
+            float t0 = Time.time, thrI = 0.55f, nextLog = 0f, minVy = 0f, flareT = -1f, flareVy = 0f, maxPitch = -90f, maxAoa = -90f, minStick = 1f;
+            bool flaring = false, down = false, armed = false; float pullEnd = -1f, pullS = -1f, pullPitch = 0f; float tdVy = 0f, tdKt = 0f, tdPitch = 0f, tdAoa = 0f;
+            var vyHist = new Queue<float>(); float prevPitch = Pitch(ac), q = 0f, trim = -0.2f;
+            Logger.LogInfo($"  land: {kmh} km/h ({kmh / 1.852f:F0} kt) from {dist:F0} m on a {Glide} deg path, flare '{mode}' from {flareH} m; on-ground radar alt {alt0:F2}");
+            while (Time.time - t0 < 240f && gen == flightGen)
+            {
+                yield return new WaitForFixedUpdate();
+                if (ac == null || ac.disabled) { StickHold.Held = null; StickHold.Throttle = null; Test(false, $"land ({mode}): the aircraft was destroyed at {Time.time - t0:F1} s"); yield break; }
+                if (inp == null) { inp = ac.GetInputs(); if (inp == null) continue; }
+                var rv = ac.rb.velocity; float vy = rv.y, spd = rv.magnitude;
+                float gamma = Mathf.Asin(Mathf.Clamp(vy / Mathf.Max(spd, 1f), -1f, 1f)) * Mathf.Rad2Deg, pitch = Pitch(ac), aoa = pitch - gamma;
+                q = Mathf.Lerp(q, (pitch - prevPitch) / Time.fixedDeltaTime, 0.3f); prevPitch = pitch;   // pitch rate, deg/s, smoothed
+                float bank = -Mathf.Asin(Mathf.Clamp(ac.transform.right.y, -1f, 1f)) * Mathf.Rad2Deg;   // + right wing down
+                Vector3 rel = ac.GlobalPosition() - td; float along = Vector3.Dot(rel, axis), across = Vector3.Cross(axis, rel).y;
+                float d = Mathf.Max(-along, 0f), h = ac.radarAlt - alt0;   // the wheels' height (radar alt less its on-ground value)
+                var trk = rv; trk.y = 0f; float hdgErr = trk.sqrMagnitude > 1f ? Vector3.SignedAngle(axis, trk, Vector3.up) : 0f;
+                // wings level on the centreline: bank toward it (at most 8 deg), roll stick for the bank
+                float bankWant = Mathf.Clamp(-0.03f * across - 1.2f * hdgErr, -8f, 8f);
+                float roll = Mathf.Clamp(0.06f * (bankWant - bank), -0.5f, 0.5f);
+                vyHist.Enqueue(vy); while (vyHist.Count > 10) vyHist.Dequeue();
+                if (!armed && h > 10f && Time.time - t0 > 1f) armed = true;   // the radar altitude reads its on-ground value for a moment after the move
+                if (armed && !down && h < 0.4f)
+                {
+                    down = true; tdVy = vyHist.Min(); tdKt = spd * 3.6f / 1.852f; tdPitch = pitch; tdAoa = aoa;
+                    Logger.LogInfo($"  touchdown t {Time.time - t0:F1} s: sink {-tdVy:F2} m/s, {tdKt:F0} kt, pitch {pitch:F1}, AoA {aoa:F1}, {along:F0} m from the aim point, {across:F1} m off the centreline");
+                    flareT = Time.time;
+                }
+                if (down)
+                {
+                    StickHold.Held = new Vector3(0f, roll, 0f); StickHold.Throttle = 0f; inp.brake = 1f;
+                    if (Time.time - flareT > 25f || spd < 3f) break;
+                    continue;
+                }
+                float stick, thr;
+                if (armed && !flaring && h < flareH) { flaring = true; flareT = Time.time; flareVy = vy; Logger.LogInfo($"  flare at {h:F1} m: sink {-vy:F2} m/s, {spd * 3.6f / 1.852f:F0} kt, pitch {pitch:F1}, AoA {aoa:F1}"); }
+                if (flaring)
+                {
+                    thr = 0f;
+                    // "fullaft": full nose-up stick until the sink is gone (the authority: how soon, how far the nose came up), then a player's flare
+                    if (mode == "fullaft" && vy < 0f && pullEnd < 0f) stick = -1f;
+                    else
+                    {
+                        // a player's flare: aim for a sink that eases from the approach's to 0.7 m/s at the wheels
+                        float want = -Mathf.Lerp(0.7f, -flareVy, Mathf.Clamp01((h - 1f) / (flareH - 1f)));
+                        float gWantF = Mathf.Asin(Mathf.Clamp(want / Mathf.Max(spd, 1f), -1f, 1f)) * Mathf.Rad2Deg;
+                        stick = PitchHold(gWantF + aoa + 0.8f * (want - vy), pitch, q, ref trim);
+                    }
+                    if (mode == "fullaft" && pullEnd < 0f && vy >= 0f) { pullEnd = Time.time; pullS = Time.time - flareT; pullPitch = pitch; trim = -0.25f; Logger.LogInfo($"  full nose-up: sink gone {Time.time - flareT:F1} s after the pull, {h:F1} m up, pitch {pitch:F1}, AoA {aoa:F1}, {spd * 3.6f / 1.852f:F0} kt"); flareVy = -0.7f; }
+                    maxPitch = Mathf.Max(maxPitch, pitch); maxAoa = Mathf.Max(maxAoa, aoa); minStick = Mathf.Min(minStick, stick);
+                }
+                else
+                {
+                    // on the glide path: flight path angle toward -3 deg plus a correction for the height error, speed on the throttle
+                    float err = rel.y - d * Mathf.Tan(Glide * Mathf.Deg2Rad);   // the path from the touchdown point, not the terrain under it
+                    float gWant = Mathf.Clamp(-Glide - 0.04f * err, -5f, 0f);
+                    stick = PitchHold(gWant + aoa, pitch, q, ref trim);
+                    thrI = Mathf.Clamp01(thrI + 0.002f * (v - spd));
+                    thr = Mathf.Clamp01(thrI + 0.08f * (v - spd));
+                }
+                StickHold.Held = new Vector3(stick, roll, 0f); StickHold.Throttle = thr; inp.brake = 0f;
+                if (Time.time >= nextLog)
+                {
+                    nextLog = Time.time + (flaring ? 0.25f : 2f);
+                    Logger.LogInfo($"  {(flaring ? "flare" : "final")} t {Time.time - t0:F1}: {d:F0} m out, h {h:F1}, above td {rel.y:F0} (path {d * Mathf.Tan(Glide * Mathf.Deg2Rad):F0}), sink {-vy:F2}, {spd * 3.6f / 1.852f:F0} kt, "
+                                 + $"pitch {pitch:F1}, AoA {aoa:F1}, gamma {gamma:F1}, bank {bank:F0}, off {across:F0} m, stick {stick:F2} (trim {trim:F2}) thr {thr:F2}, gear {ac.gearState}");
+                }
+            }
+            StickHold.Held = null; StickHold.Throttle = null; if (inp != null) inp.brake = 0f;
+            int intact = Intact();
+            if (!down) { Test(false, $"land ({mode}): no touchdown"); yield break; }
+            Logger.LogInfo($"  flare ({mode}): highest pitch {maxPitch:F1}, highest AoA {maxAoa:F1}, most stick {-minStick:F2} nose up; parts intact {intact}/{intact0}");
+            // "fullaft" is judged on the pull (the sink gone within 3 s, the nose up 6 deg or more); its touchdown, after a
+            // balloon, is logged but not judged
+            if (mode == "fullaft")
+                Test(pullS > 0f && pullS <= 3f && pullPitch >= 6f && intact == intact0 && !ac.disabled,
+                     $"land (fullaft): full nose-up stick took the sink off in {pullS:F1} s with the nose {pullPitch:F1} deg up; parts intact {intact}/{intact0}");
+            else Test(-tdVy <= 1.8f && intact == intact0 && !ac.disabled,
+                 $"land ({mode}): touchdown sink {-tdVy:F2} m/s at {tdKt:F0} kt, pitch {tdPitch:F1}, AoA {tdAoa:F1}; parts intact {intact}/{intact0}");
         }
 
         System.Collections.IEnumerator Rollout(Aircraft ac, float kmh)
@@ -1381,7 +2156,7 @@ namespace NODevDriverB52
             if (inp != null) inp.brake = 0f;
             StickHold.Held = null; StickHold.Throttle = null;
         }
-System.Collections.IEnumerator GTest(Aircraft ac, float pitch)
+System.Collections.IEnumerator GTest(Aircraft ac, float pitch, bool check = true)
         {
             int gen = ++flightGen; StickHold.Held = Vector3.zero;
             var bf = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public;
@@ -1400,17 +2175,41 @@ System.Collections.IEnumerator GTest(Aircraft ac, float pitch)
             var pivot = root.position;
             foreach (var rb in Bodies()) { rb.position = pivot + q * (rb.position - pivot); rb.rotation = q * rb.rotation; rb.transform.SetPositionAndRotation(rb.position, rb.rotation); }
             float maxG = 0f; var worst = parts.ToDictionary(p => p, p => 0f);
+            var gs = new List<float>();
             for (int i = 0; i < 100; i++)
             {
                 yield return new WaitForFixedUpdate();
                 maxG = Mathf.Max(maxG, ac.gForce);
+                if (i >= 10) gs.Add(ac.gForce);   // after the jolt of the instant tilt
                 foreach (var p in parts) if (p != null && p.rb != null) worst[p] = Mathf.Max(worst[p], (root.transform.InverseTransformPoint(p.transform.position) - rest[p]).magnitude);
             }
-            Logger.LogInfo($"  gtest {pitch} deg: max g {maxG:F1}, iterations {root.solverIterations}/{root.solverVelocityIterations}");
-            Test(maxG > 2f && maxG < 12f, $"g-test {pitch} deg pull: max {maxG:F1} g (2 to 12 expected)");
+            // The tilt is instant, so the first steps carry a jolt well above the pull it sets up (4.9 g peak for a 3.3 g
+            // pull); the median after it is the sustained g, and is what's checked.
+            gs.Sort(); float holdG = gs.Count > 0 ? gs[gs.Count / 2] : 0f;
+            Logger.LogInfo($"  gtest {pitch} deg: sustained g {holdG:F2} (median after the first 10 steps), peak {maxG:F1}, iterations {root.solverIterations}/{root.solverVelocityIterations}");
+            if (check) Test(holdG > 2.5f && holdG < 5f, $"g-test {pitch} deg pull: sustained {holdG:F2} g, peak {maxG:F1} g (2.5 to 5 g expected)");
             if (ac != null && !ac.disabled) StartCoroutine(Cruise(ac, gen));
             foreach (var kv in worst.OrderByDescending(kv => kv.Value).Take(10)) Logger.LogInfo($"    {kv.Key.name}: {kv.Value * 100f:F1} cm");
         }
 
+    }
+
+    /// <summary>Logs collisions between a tracked aircraft and anything that isn't part of it (trackai).</summary>
+    internal class ContactLog : MonoBehaviour
+    {
+        private Aircraft ac; private BepInEx.Logging.ManualLogSource log; private float lastT = -10f; private string lastWhat;
+        public void Init(Aircraft a, BepInEx.Logging.ManualLogSource l) { ac = a; log = l; }
+        private void OnCollisionEnter(Collision c)
+        {
+            if (ac == null || c.contactCount == 0) return;
+            var other = c.collider; if (other == null || other.GetComponentInParent<Aircraft>() == ac) return;
+            var cp = c.GetContact(0); var own = cp.thisCollider;
+            string path = other.name; for (var t = other.transform.parent; t != null && path.Length < 160; t = t.parent) path = t.name + "/" + path;
+            string what = (own ? own.name : "?") + " -> " + path;
+            if (what == lastWhat && Time.time - lastT < 1f) return;
+            lastWhat = what; lastT = Time.time;
+            var lp = ac.transform.InverseTransformPoint(cp.point);
+            log.LogInfo($"  contact: {what} (layer {LayerMask.LayerToName(other.gameObject.layer)}), impulse {c.impulse.magnitude:F0} N.s, at aircraft ({lp.x:F1}, {lp.y:F1}, {lp.z:F1}), {ac.speed:F1} m/s");
+        }
     }
 }

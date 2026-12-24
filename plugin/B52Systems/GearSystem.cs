@@ -72,9 +72,9 @@ namespace B52Systems
         {
             if (NuclearOption.MissionEditorScripts.InputFieldChecker.InsideInputField || GameplayUI.GameIsPaused) return;   // chat, menus
             float before = CrabSelected;
-            if (Plugin.CrabLeft.Value.IsDown()) CrabSelected = Mathf.Max(CrabSelected - CrabStep, -CrabMax);
-            if (Plugin.CrabRight.Value.IsDown()) CrabSelected = Mathf.Min(CrabSelected + CrabStep, CrabMax);
-            if (Plugin.CrabCentre.Value.IsDown()) CrabSelected = 0f;
+            if (Keys.Down(Plugin.CrabLeft)) CrabSelected = Mathf.Max(CrabSelected - CrabStep, -CrabMax);
+            if (Keys.Down(Plugin.CrabRight)) CrabSelected = Mathf.Min(CrabSelected + CrabStep, CrabMax);
+            if (Keys.Down(Plugin.CrabCentre)) CrabSelected = 0f;
             if (CrabSelected != before) HudReadout.Flash(CrabSelected == 0f ? "GEAR CRAB  CENTRED" : CrabText());
         }
 

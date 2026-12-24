@@ -1,0 +1,39 @@
+say START B-52J munition fit: every bay rack inside the bay; the resized JSOW and AGM-142 on the wing pylons
+include spawn.txt B52J
+expectac B52J
+bayfit
+runway
+wait 5
+loadout pylon B52_AGM154_hsabx6
+wait 3
+clearance 8
+camat pylonMount_L -3 -2.5 4 50 b52_fit_jsow_L.png
+camat pylonMount_L 4 -1 -1 55 b52_fit_jsow_L_side.png
+loadout pylon B52_AGM142_hsabx2
+wait 3
+clearance 8
+camat pylonMount_L -3 -2.5 4 50 b52_fit_agm142_L.png
+camat pylonMount_L 4 -1 -1 55 b52_fit_agm142_L_side.png
+loadout pylon B52_ADM160C_hsabx8
+wait 3
+camat pylonMount_L -3 -2.5 4 50 b52_fit_maldj_L.png
+loadout bay B52_GBU54_bayx15
+bayopen 20
+wait 6
+camat bayMount 0 -4 -3 60 b52_fit_gbu54_bay.png
+# The weapons' own models (WP8): the ALCM's rotary, JASSMs on the pylons, B53s and Mk 82s, GBU-31s
+loadout bay B52_AGM86B_bayx8
+loadout pylon B52_AGM158A_hsabx6
+wait 3
+camat bayMount 0 -4 -3 60 b52_fit_alcm_bay.png
+camat pylonMount_L -3 -2.5 4 50 b52_fit_jassm_L.png
+camat pylonMount_L 4 -1 -1 55 b52_fit_jassm_L_side.png
+loadout bay B52_B53_bayx2
+loadout pylon B52_MK82_hsabx12
+wait 3
+camat bayMount 0 -4 -3 60 b52_fit_b53_bay.png
+camat pylonMount_L -3 -2.5 4 50 b52_fit_mk82_L.png
+loadout bay B52_GBU31_bayx8
+wait 3
+camat bayMount 0 -4 -3 60 b52_fit_gbu31_bay.png
+say END

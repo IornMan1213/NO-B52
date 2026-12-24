@@ -1,0 +1,36 @@
+say START B-52J real weapon numbers (WP12): AGM-142 and LRASM flight, unguided Mk 84, then a 9 Mt B53
+include spawn.txt B52J
+expectac B52J
+# b52check logs each missile's top speed, burn and powered range ("flight ..." lines) against its AI launch range
+b52check
+loadout pylon B52_AGM142_hsabx2
+loadout bay B52_MK84_bayx12
+runway
+wait 3
+takeoff 1.0 300 0.5
+wait 45
+setgear false
+wait 60
+state
+# AGM-142: a long sustain burn now (270 s at ~2.9 kN) instead of a 3.5 s kick: it should hold speed, not slow down
+mwatch 90
+salvo 1 1 1
+wait 90
+# LRASM: the JASSM-ER's subsonic cruise, no supersonic dash
+loadout pylon B52_AGM158C_hsabx6
+wait 2
+mwatch 60
+salvo 1 1 1
+wait 60
+# Mk 84: no steering, falls ballistic
+mwatch 40
+salvo 0 2 0.5
+wait 40
+state
+# B53 (9 Mt): the game must survive the blast (the bomber likely won't)
+loadout bay B52_B53_bayx2
+wait 2
+mwatch 60
+salvo 0 1 1
+wait 60
+say END

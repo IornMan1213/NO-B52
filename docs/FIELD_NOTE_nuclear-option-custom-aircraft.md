@@ -36,3 +36,32 @@
 ## How it was verified
 In-game BepInEx log + Player.log (zero B-52 exceptions); a CSV flight recorder in the plugin; an offline checker
 that reimplements AeroJob_Math (lift-off 150-196 kt, 631 mph at 10.7 km).
+
+## Game 0.35 (Unity 6000.3.28f1), from B-52J 0.9.2
+The game moved to Unity 6 with 0.35, so the B-52 is built in a Unity 6 Blueprinter project; `tools/env.sh` picks the
+editor from the project's own `ProjectSettings/ProjectVersion.txt`, and `tools/build_all.sh` takes the Unity 6 route
+on its own.
+1. A Unity 6 project with Blueprinter Editor as a package, set up as above (AssetRipper export of 0.35, game
+   assemblies with version `0.35`, assets, op index). In the package's `Editor/Build/ModBuilder.cs`, map
+   `m_Resource` to `clip` beside `m_audioClip` in `RuntimeMemberPathRemap`: Unity 6 saves an AudioSource's clip
+   under that name, and without it every stock sound on the aircraft is silent.
+2. Copy `tools/unity6/GameCodeJob.cs` to the project's `Assets/Editor/Setup35/`. Unity 6 clears foreign DLLs out of
+   `Library/ScriptAssemblies` on every start, so no game component has a class until something puts the game's
+   code back; GameCodeJob does, reloads the scripts and then runs the method in `NO_JOB`
+   (`B52Tools.B52Builder.BuildAllAndExit`, which ends the editor itself).
+3. Unity's Personal licence lasts 30 days offline: batch mode fails with "No valid Unity Editor license found"
+   (`LicenseGroupOfflineValidityPeriodIsExpired` in `~/.config/unity3d/Unity/Unity.Licensing.Client.log`) until
+   someone signs in to Unity Hub.
+
+What 0.35 changed for this aircraft:
+- A joint with `solverIterations` of 20 or more is a spring hinge (made for flexing wings); 19 or less stays fixed.
+- Loadouts: `AircraftParameters.loadouts` is gone; one `DefaultPlayerLoadout`, and each loadout's `_mounts[]` holds
+  a `WeaponMount`. `HardpointSet.weaponMount` became the runtime-only `mount`.
+- `Turbofan.turbineAudio` became `turbineSpoolAudio` (on the engine) and `turbineIntakeAudio` (on the donor's
+  nacelle, outside a cloned engine). The game sets both volumes every frame from `turbineAudioVolume`.
+  `JetNozzle.thrustMaxVolume` is gone.
+- The LOD group sits on the cockpit part, not the root. Unity 6 renamed `PhysicMaterial` to `PhysicsMaterial`.
+- `AutopilotPlane.preventInvertedFlight` and `aoaLimiter` are gone.
+- Parts break with `Unit.BreakPart(index, velocity, relativePos)` (`AeroPart.Detach` is gone), and in simple physics
+  every outboard part breaks off as its own piece.
+- Plugins that touch Unity 6 APIs taking `ReadOnlySpan` need `netstandard2.1`.

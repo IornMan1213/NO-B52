@@ -1,0 +1,26 @@
+say START B-52J hole audit (13 Dec scan): the see-through spots the mesh scan found, as the game draws them
+include spawn.txt B52J
+expectac B52J
+runway
+wait 3
+say engine exhausts: the duct ring at each fan cowl exit, and the turbine recess
+camat pod1_L -4 1 -6 40 b52_ha_eng1L_rear34.png
+camat pod1_L -6 0.3 0 40 b52_ha_eng1L_side.png
+camat pod1_L 0 4 -8 40 b52_ha_eng1L_above_rear.png
+camat pod2_R 5 1 -6 40 b52_ha_eng2R_rear34.png
+camat pod2_R 0 -1.5 -9 40 b52_ha_eng2R_rear_low.png
+say top of the nose ahead of the windscreen
+camat cockpit 0 6 7 45 b52_ha_nose_above_front.png
+camat cockpit 2 4 2 55 b52_ha_nose_above_side.png
+say horizontal tail and elevators: the row of square holes and the hinge gap
+camat hstab_R 3 -3 0 50 b52_ha_hstabR_below.png
+camat hstab_R 3 4 -1 50 b52_ha_hstabR_above.png
+camat elevator_L -3 -2.5 -2 50 b52_ha_elevL_below.png
+say wing roots and inner wing: the rows of square holes
+camat wingroot_R 4 4 -1 50 b52_ha_wingrootR_above.png
+camat wingroot_L -4 4 -1 50 b52_ha_wingrootL_above.png
+camat wing1_R 2 3 -2 50 b52_ha_wing1R_above.png
+say left outer wing trailing edge and the right outrigger well
+camat wing2_L -2 4 -3 50 b52_ha_wing2L_above.png
+camat wellBox_OR 1 -2.5 1 60 b52_ha_wellOR_below.png
+say END

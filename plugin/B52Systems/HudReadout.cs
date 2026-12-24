@@ -44,7 +44,7 @@ namespace B52Systems
         private void Update()
         {
             if (Time.unscaledTime > localB52Until) { cardOpen = false; return; }
-            if (Plugin.HelpKey.Value.IsDown() && !NuclearOption.MissionEditorScripts.InputFieldChecker.InsideInputField)
+            if (Keys.Down(Plugin.HelpKey) && !NuclearOption.MissionEditorScripts.InputFieldChecker.InsideInputField)
             {
                 cardOpen = !(cardOpen || Time.unscaledTime < cardUntil);
                 cardUntil = 0f;

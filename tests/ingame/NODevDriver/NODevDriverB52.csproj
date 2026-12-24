@@ -2,7 +2,8 @@
   <!-- Dev-only BepInEx 5 plugin for the in-game tests (tests/ingame); never shipped. Builds against the installed game (GameDir).
        dotnet build -c Release   (or -p:GameDir="D:\Games\Nuclear Option") -->
   <PropertyGroup>
-    <TargetFramework>net472</TargetFramework>
+    <!-- netstandard2.1 since game 0.35 (Unity 6): its APIs take ReadOnlySpan, which net472 lacks -->
+    <TargetFramework>netstandard2.1</TargetFramework>
     <AssemblyName>NODevDriverB52</AssemblyName>
     <RootNamespace>NODevDriverB52</RootNamespace>
     <LangVersion>latest</LangVersion>
@@ -13,6 +14,8 @@
     
     <NoWarn>$(NoWarn);CS1591</NoWarn>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <NoWarn>$(NoWarn);MSB3277</NoWarn>
     <DebugType>none</DebugType>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
@@ -32,9 +35,5 @@
     <Reference Include="UnityEngine.AudioModule"><HintPath>$(Managed)/UnityEngine.AudioModule.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UnityEngine.ParticleSystemModule"><HintPath>$(Managed)/UnityEngine.ParticleSystemModule.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="Mirage"><HintPath>$(Managed)/Mirage.dll</HintPath><Private>false</Private></Reference>
-    <Reference Include="netstandard"><HintPath>$(Managed)/netstandard.dll</HintPath><Private>false</Private></Reference>
-  </ItemGroup>
-  <ItemGroup>
-    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
   </ItemGroup>
 </Project>

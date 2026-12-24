@@ -25,6 +25,11 @@ if [[ "$WHAT" == b52 || "$WHAT" == all ]]; then
 fi
 if [[ "$WHAT" == hangar || "$WHAT" == all ]] && ls "$B"/Heavy\ Hangar_*.nobp >/dev/null 2>&1; then
   H="$P/HeavyHangar"; mkdir -p "$H"
+  # Two copies of Heavy Hangar (say plugins/NO-HeavyHangar from a release zip as well): Blueprinter skips the duplicate
+  # and loads neither, so B-52s spawn in a stock hangar and hit its walls. Say so rather than move someone's files.
+  while IFS= read -r -d '' other; do
+    [[ "$(dirname "$other")" == "$H" ]] || echo "WARNING: another Heavy Hangar copy at $other: remove it, or neither loads"
+  done < <(find "$P" -iname 'Heavy Hangar_*.nobp' -print0)
   rm -f "$H"/*.nobp "$H"/HeavyHangar.dll
   cp "$(ls -t "$B"/Heavy\ Hangar_*.nobp | head -1)" "$H/"
   cp "$B/plugin/HeavyHangar.dll" "$H/"
