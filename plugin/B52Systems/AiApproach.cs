@@ -299,10 +299,41 @@ namespace B52Systems
             }
         }
 
-        private static void Prefix(AutopilotPlane __instance, ref GlobalPosition toDestination, ref bool aimVelocity, ref float bankAllowed)   // "destination" to game 0.34
+        // Outside the final turn and the approach (game 0.35). The game's AI holds 100 m over the ground whenever it flies
+        // under twice its landing speed, as a B-52 does just after takeoff, and its pattern entry dives toward the
+        // glide path: a nimble jet levels off, but a 200 t bomber that pitched down from 215 m was still sinking at
+        // 24 m/s when it hit the ground (tests/ingame/b52_ai.txt, 24 Dec). So an AI B-52 holds at least MinHold over the
+        // terrain, and pulls up, wings near level, when the ground is less than PullUpTime away at its sink rate.
+        private const float MinHold = 300f, PullUpTime = 12f, PullUpBelow = 600f, PullUpGamma = 8f, PullUpBank = 10f;
+        private static float lastPullUpLog;
+
+        private static void Guard(Aircraft ac, ref GlobalPosition toDestination, ref bool aimVelocity, ref float bankAllowed, bool followTerrain, ref float altitudeHold)
         {
+            if (followTerrain && altitudeHold < MinHold) altitudeHold = MinHold;
+            float vy = ac.rb != null ? ac.rb.velocity.y : 0f, h = ac.radarAlt;
+            if (h < 3f || h > PullUpBelow || vy > -2f || h / -vy > PullUpTime) return;
+            Vector3 track = ac.rb.velocity; track.y = 0f;
+            if (track.sqrMagnitude < 100f) return;
+            track.Normalize();
+            aimVelocity = true;
+            bankAllowed = Mathf.Min(bankAllowed, PullUpBank);
+            toDestination = ac.GlobalPosition() + (track + Vector3.up * Mathf.Tan(PullUpGamma * Mathf.Deg2Rad)) * 1000f;
+            if (Time.time - lastPullUpLog > 5f)
+            {
+                lastPullUpLog = Time.time;
+                Plugin.Log.LogInfo($"B-52J AI pull-up: {h:F0} m over the ground, sinking {-vy:F1} m/s");
+            }
+        }
+
+        private static void Prefix(AutopilotPlane __instance, ref GlobalPosition toDestination, ref bool aimVelocity, ref float bankAllowed,
+                                   bool followTerrain, ref float altitudeHold)   // "destination" to game 0.34
+        {
+            var me = __instance.aircraft;
             var ac = AiApproach.Approaching;
-            if (ac == null || __instance.aircraft != ac) return;
+            bool approach = ac != null && me == ac && (AiApproach.OnFinal || AiApproach.FinalTurn);
+            if (!approach && me != null && me.Player == null && Plugin.IsB52(me))
+                Guard(me, ref toDestination, ref aimVelocity, ref bankAllowed, followTerrain, ref altitudeHold);
+            if (ac == null || me != ac) return;
             bankAllowed = Mathf.Min(bankAllowed, MaxBank);
             var here = ac.GlobalPosition();
             float vy = ac.rb != null ? ac.rb.velocity.y : 0f;

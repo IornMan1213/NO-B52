@@ -27,7 +27,12 @@ camat wing2_R 6 3 -10 50 b52_d_pod_off.png
 expectoff wingtip_L pod2_R
 expectdead engine7 engine8
 say a badly damaged left outer wing (about 0 hp left, 20% strength; the outer tanks' fuel relieves its bending): holds at 1 g
-hit wing2_L 0 778
+# Game 0.35 (on the host) applies a hit's damage, then checks it against the break threshold with the damage taken
+# off again: one 97-point hit to 2 hp read as -95 and broke the wing off. Four 25-point hits reach about 0 hp intact.
+hit wing2_L 0 200
+hit wing2_L 0 200
+hit wing2_L 0 200
+hit wing2_L 0 200
 wait 1
 structure
 expectoff wingtip_L pod2_R

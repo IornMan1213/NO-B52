@@ -18,8 +18,10 @@ namespace B52Tools
         // Spool-up: certification asks for 15% to 95% thrust within 5 s; a BR725-class fan does it in about 6 s from
         // flight idle, i.e. 72% N1 in 6 s.
         const float N1SpoolRate = 12f;
-        // Engine start, from rest to idle: about 25 s on the ground (air start the same in the game).
-        const float N1StartRate = N1Idle / 25f;
+        // Engine start, from rest to idle: 8 s (air start the same in the game). A real start takes about 25 s, but since
+        // game 0.35 every jet spawned on the ground starts cold and lights its engines at the first throttle: 25 s of
+        // nothing read as a broken jet, and the game's own take 5 s (the cargo jet 7).
+        const float N1StartRate = N1Idle / 8f;
         // The engine runs while the air is denser than this (kg/m3): 0.16 is about 16 km, a little above the F130's
         // certified ceiling (51,000 ft on the Gulfstream G650) and the B-52's service ceiling (50,000 ft).
         const float MinDensity = 0.16f;

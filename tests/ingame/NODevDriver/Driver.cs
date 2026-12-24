@@ -1220,6 +1220,18 @@ namespace NODevDriverB52
                     if (ac == null) { Logger.LogWarning("  no aircraft"); break; }
                     bool on = arg.Trim() != "off", was = ac.Ignition;
                     if (was != on) ac.CmdToggleIgnition();
+                    // as the key does: the first use of the engines counts as the first throttle, handled. (The start-up
+                    // screen otherwise toggles the switch itself at the first throttle, turning engines switched on here off.)
+                    if (ac.TryGetPilotPlayerState(out var ps))
+                    {
+                        var used = typeof(PilotPlayerState).GetField("hasUsedThrottle", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                        var ev = typeof(PilotPlayerState).GetField("OnFirstThrottleUse", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                        if (used != null && !(bool)used.GetValue(ps))
+                        {
+                            used.SetValue(ps, true);
+                            (ev?.GetValue(ps) as System.Action<bool>)?.Invoke(true);
+                        }
+                    }
                     Logger.LogInfo($"  ignition {(was ? "on" : "off")} -> {(ac.Ignition ? "on" : "off")}");
                     break;
                 }
